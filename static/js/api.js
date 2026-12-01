@@ -195,12 +195,28 @@ const Api = (() => {
       });
     },
 
-    checkGuardrailsSandbox(text, stage = "input") {
+    checkGuardrailsSandbox(textOrPayload, stage = "input") {
+      const payload =
+        textOrPayload && typeof textOrPayload === "object"
+          ? { text: textOrPayload.text || "", stage: textOrPayload.stage || stage }
+          : { text: textOrPayload || "", stage };
       return request("/api/guardrails/check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, stage }),
+        body: JSON.stringify(payload),
       });
+    },
+
+    checkGuardrail(textOrPayload, stage = "input") {
+      return this.checkGuardrailsSandbox(textOrPayload, stage);
+    },
+
+    checkGuardrails(textOrPayload, stage = "input") {
+      return this.checkGuardrailsSandbox(textOrPayload, stage);
+    },
+
+    checkGuadrial(textOrPayload, stage = "input") {
+      return this.checkGuardrailsSandbox(textOrPayload, stage);
     },
 
     getAgentEvalsSummary() {

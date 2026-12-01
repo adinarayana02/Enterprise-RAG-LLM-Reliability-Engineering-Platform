@@ -8,6 +8,15 @@
  */
 
 window.GuardrailsModule = (() => {
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
   const POLICY_KEYS = [
     { key: "prompt_injection_shield", label: "Prompt Injection & Jailbreak Shield" },
     { key: "strict_block_on_injection", label: "Strict Block on Adversarial Directives" },
@@ -72,11 +81,11 @@ window.GuardrailsModule = (() => {
               const cls = ev.action === "BLOCK" ? "pill-danger" : ev.action === "REDACT" ? "pill-accent" : "pill-warning";
               return `
               <tr style="border-bottom:1px solid var(--color-border);">
-                <td style="padding:8px;">${ev.stage}</td>
-                <td style="padding:8px;"><code>${ev.rail}</code></td>
-                <td style="padding:8px;"><span class="pill ${cls}">${ev.action}</span></td>
-                <td style="padding:8px;">${(ev.findings || []).join("; ") || "-"}</td>
-                <td style="padding:8px; max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${ev.preview || ""}</td>
+                <td style="padding:8px;">${escapeHtml(ev.stage)}</td>
+                <td style="padding:8px;"><code>${escapeHtml(ev.rail)}</code></td>
+                <td style="padding:8px;"><span class="pill ${cls}">${escapeHtml(ev.action)}</span></td>
+                <td style="padding:8px;">${escapeHtml((ev.findings || []).join("; ") || "-")}</td>
+                <td style="padding:8px; max-width:200px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(ev.preview || "")}</td>
               </tr>
             `;
             })
@@ -98,22 +107,23 @@ window.GuardrailsModule = (() => {
       return;
     }
     try {
-      const res = await Api.checkGuardrailsSandbox(text, stage);
+      const checkFn = Api.checkGuardrailsSandbox || Api.checkGuardrail || Api.checkGuardrails;
+      const res = await checkFn.call(Api, text, stage);
       const { sanitized_text, report } = res.data;
       if (resultBox) {
         resultBox.innerHTML = `
           <div style="display:flex; gap:8px; align-items:center; margin-bottom:8px;">
             <span class="pill ${report.blocked ? "pill-danger" : report.overall_action === "REDACT" ? "pill-accent" : "pill-success"}">
-              Overall: ${report.overall_action}
+              Overall: ${escapeHtml(report.overall_action)}
             </span>
             <span style="font-size:12px; color:var(--color-text-muted);">PII Redacted: <strong>${report.pii_redacted_count}</strong></span>
           </div>
-          ${report.block_reason ? `<div style="font-size:12px; color:var(--color-danger); margin-bottom:6px;">${report.block_reason}</div>` : ""}
-          <div style="font-size:11px; color:var(--color-text-muted); margin-bottom:6px;">Sanitized Output: <code>${sanitized_text}</code></div>
+          ${report.block_reason ? `<div style="font-size:12px; color:var(--color-danger); margin-bottom:6px;">${escapeHtml(report.block_reason)}</div>` : ""}
+          <div style="font-size:11px; color:var(--color-text-muted); margin-bottom:6px;">Sanitized Output: <code>${escapeHtml(sanitized_text)}</code></div>
           <div style="display:flex; flex-wrap:wrap; gap:6px;">
             ${(report.decisions || [])
               .map(
-                (d) => `<span class="pill ${d.passed ? "pill-success" : "pill-danger"}" style="font-size:10px;">${d.rail_name}: ${d.action}</span>`
+                (d) => `<span class="pill ${d.passed ? "pill-success" : "pill-danger"}" style="font-size:10px;">${escapeHtml(d.rail_name)}: ${escapeHtml(d.action)}</span>`
               )
               .join("")}
           </div>

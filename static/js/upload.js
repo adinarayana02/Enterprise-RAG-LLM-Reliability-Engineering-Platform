@@ -14,7 +14,7 @@ const UploadModule = (() => {
     const input = document.createElement("input");
     input.type = "file";
     input.multiple = true;
-    input.accept = ".pdf,.txt,.md,.markdown,.docx";
+    input.accept = ".pdf,.txt,.md,.markdown,.docx,.csv,.xlsx";
     input.style.display = "none";
     dropzoneEl.appendChild(input);
 
@@ -61,9 +61,11 @@ const UploadModule = (() => {
 
   async function handleFiles(fileList, queueEl) {
     const rows = Array.from(fileList).map((f) => renderQueueItem(queueEl, f.name));
+    const erpDomainSelect = document.getElementById("uploadErpDomainSelect");
+    const explicitDomain = erpDomainSelect ? erpDomainSelect.value : null;
 
     try {
-      const res = await Api.uploadFiles(fileList);
+      const res = await Api.uploadFiles(fileList, explicitDomain);
       const results = res.data || [];
 
       results.forEach((result, i) => {
@@ -77,8 +79,11 @@ const UploadModule = (() => {
         if (result.success) {
           icon.textContent = "✅";
           const doc = result.document;
-          text.textContent = `${doc.total_pages} pages · ${doc.total_chunks} chunks`;
-          Toast.success(`"${doc.original_name}" processed successfully.`);
+          const domainLabel = doc.erp_domain_label || (doc.erp_domain ? doc.erp_domain.toUpperCase() : "GENERAL");
+          const docTypeStr = doc.doc_type ? ` · ${doc.doc_type}` : "";
+          const fiscalStr = doc.fiscal_period ? ` (${doc.fiscal_period})` : "";
+          text.textContent = `[${domainLabel}${docTypeStr}${fiscalStr}] · ${doc.total_pages} pages · ${doc.total_chunks} chunks`;
+          Toast.success(`"${doc.original_name}" [${domainLabel}] processed successfully.`);
         } else {
           icon.textContent = "❌";
           text.textContent = result.error || "Failed";
@@ -100,6 +105,21 @@ const UploadModule = (() => {
   function init() {
     attachDropzone(document.getElementById("uploadDropzone"), document.getElementById("uploadQueue"));
     attachDropzone(document.getElementById("dashDropzone"), document.getElementById("uploadQueue"));
+
+    const btnSave = document.getElementById("btnSaveFileSize");
+    const selectSize = document.getElementById("userFileSizeSelect");
+    if (btnSave && selectSize) {
+      btnSave.addEventListener("click", async () => {
+        const mb = parseInt(selectSize.value, 10);
+        try {
+          await Api.updateFileSettings(mb);
+          Toast.success(`Personal max file upload size updated to ${mb} MB.`);
+          document.dispatchEvent(new CustomEvent("documents:changed"));
+        } catch (err) {
+          Toast.error(err.message || "Could not update file size limit.");
+        }
+      });
+    }
   }
 
   return { init };

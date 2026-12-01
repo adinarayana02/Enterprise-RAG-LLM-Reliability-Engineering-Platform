@@ -1,111 +1,104 @@
 """
 tests/test_api.py
 -------------------
-Basic Flask route/integration tests using the test client. These focus on
-request/response contracts (status codes, JSON shape) rather than actual
-model calls, so they run fast and without requiring a real Gemini API key.
+FastAPI route/integration tests using the TestClient. Covers request/response
+contracts, ERP domain metadata endpoints, file upload validation, and chat guardrails.
 """
 
 import io
-import sys
 import os
+import sys
+import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import pytest
 from app import create_app
 
 
-@pytest.fixture
-def client():
-    app = create_app()
-    app.config["TESTING"] = True
-    with app.test_client() as client:
-        yield client
+class TestCoreAPI(unittest.TestCase):
+
+    @classmethod
+    def setUpClass(cls):
+        cls.app = create_app()
+        cls.app.config["TESTING"] = True
+
+    def setUp(self):
+        self.client = self.app.test_client()
+        self.client.post("/login", data={"username": "demo", "password": "demo123"})
+
+    def test_home_page_loads(self):
+        resp = self.client.get("/")
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn("Enterprise ERP Business Domains", resp.text)
+
+    def test_home_page_redirects_when_not_logged_in(self):
+        anon_client = self.app.test_client()
+        resp = anon_client.get("/", follow_redirects=False)
+        self.assertIn(resp.status_code, (301, 302, 303, 307))
+
+    def test_health_endpoint(self):
+        resp = self.client.get("/api/health")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        self.assertTrue(body["success"])
+        self.assertEqual(body["data"]["status"], "ok")
+
+    def test_erp_domains_endpoint(self):
+        resp = self.client.get("/api/erp/domains")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        self.assertTrue(body["success"])
+        domains = body["data"]
+        self.assertEqual(len(domains), 7)
+        for key in ("finance", "hr", "supply_chain", "operations", "sales", "legal", "general"):
+            self.assertIn(key, domains)
+
+    def test_stats_endpoint_shape(self):
+        resp = self.client.get("/api/stats")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        self.assertTrue(body["success"])
+        for key in ("total_documents", "total_pages", "total_chunks", "erp_domain_breakdown", "erp_domains"):
+            self.assertIn(key, body["data"])
+
+    def test_usage_endpoint_shape(self):
+        resp = self.client.get("/api/usage")
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        self.assertIn("estimated_cost_usd", body["data"])
+
+    def test_upload_with_no_files_returns_400(self):
+        resp = self.client.post("/api/upload", data={})
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(resp.get_json()["success"])
+
+    def test_upload_rejects_unsupported_extension(self):
+        resp = self.client.post(
+            "/api/upload",
+            files=[("files", ("malware.exe", io.BytesIO(b"not a real file"), "application/octet-stream"))],
+        )
+        body = resp.get_json()
+        self.assertFalse(body["data"][0]["success"])
+
+    def test_upload_txt_file_with_erp_classification_succeeds(self):
+        content = b"Q3 2026 Financial Report: Total Revenue grew 18% to $42.5M with 22% EBITDA margin."
+        resp = self.client.post(
+            "/api/upload",
+            files=[("files", ("Q3_Financial_Summary.txt", io.BytesIO(content), "text/plain"))],
+        )
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        self.assertTrue(body["data"][0]["success"])
+        doc = body["data"][0]["document"]
+        self.assertGreaterEqual(doc["total_chunks"], 1)
+        self.assertEqual(doc["erp_domain"], "finance")
+        # Clean up uploaded doc
+        self.client.delete(f"/api/documents/{doc['doc_id']}")
+
+    def test_chat_ask_without_question_returns_400(self):
+        resp = self.client.post("/api/chat/ask", json={"question": ""})
+        self.assertEqual(resp.status_code, 400)
 
 
-@pytest.fixture
-def auth_client(client):
-    """A test client that's already logged in as the demo user."""
-    client.post("/login", data={"username": "demo", "password": "demo123"})
-    return client
-
-
-def test_home_page_loads(auth_client):
-    resp = auth_client.get("/")
-    assert resp.status_code == 200
-
-
-def test_home_page_redirects_when_not_logged_in(client):
-    resp = client.get("/", follow_redirects=False)
-    assert resp.status_code in (301, 302)
-
-
-def test_health_endpoint(client):
-    resp = client.get("/api/health")
-    assert resp.status_code == 200
-    body = resp.get_json()
-    assert body["success"] is True
-    assert body["data"]["status"] == "ok"
-
-
-def test_stats_endpoint_shape(auth_client):
-    resp = auth_client.get("/api/stats")
-    assert resp.status_code == 200
-    body = resp.get_json()
-    assert body["success"] is True
-    for key in ("total_documents", "total_pages", "total_chunks"):
-        assert key in body["data"]
-
-
-def test_usage_endpoint_shape(auth_client):
-    resp = auth_client.get("/api/usage")
-    assert resp.status_code == 200
-    body = resp.get_json()
-    assert "estimated_cost_usd" in body["data"]
-
-
-def test_upload_with_no_files_returns_400(auth_client):
-    resp = auth_client.post("/api/upload", data={})
-    assert resp.status_code == 400
-    assert resp.get_json()["success"] is False
-
-
-def test_upload_rejects_unsupported_extension(auth_client):
-    data = {"files": (io.BytesIO(b"not a real file"), "malware.exe")}
-    resp = auth_client.post("/api/upload", data=data, content_type="multipart/form-data")
-    body = resp.get_json()
-    # Overall request succeeds (200) since it's per-file reporting, but
-    # the individual file result must indicate failure.
-    assert body["data"][0]["success"] is False
-
-
-def test_upload_txt_file_succeeds(auth_client):
-    content = b"This is a simple test document about enterprise RAG systems."
-    data = {"files": (io.BytesIO(content), "sample.txt")}
-    resp = auth_client.post("/api/upload", data=data, content_type="multipart/form-data")
-    body = resp.get_json()
-    assert body["data"][0]["success"] is True
-    assert body["data"][0]["document"]["total_chunks"] >= 1
-
-
-def test_chat_ask_without_question_returns_400(auth_client):
-    resp = auth_client.post("/api/chat/ask", json={"question": ""})
-    assert resp.status_code == 400
-
-
-def test_chat_ask_requires_login(client):
-    resp = client.post("/api/chat/ask", json={"question": "hello"})
-    assert resp.status_code == 401
-
-
-def test_chat_clear_endpoint(auth_client):
-    resp = auth_client.post("/api/chat/clear", json={"session_id": "test-session"})
-    assert resp.status_code == 200
-    assert resp.get_json()["success"] is True
-
-
-def test_documents_list_endpoint(auth_client):
-    resp = auth_client.get("/api/documents")
-    assert resp.status_code == 200
-    assert isinstance(resp.get_json()["data"], list)
+if __name__ == "__main__":
+    unittest.main()

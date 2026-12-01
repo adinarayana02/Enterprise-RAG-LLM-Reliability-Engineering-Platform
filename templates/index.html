@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RAG SYSTEM &mdash; Document Intelligence Platform</title>
+<title>The Relay &mdash; Enterprise RAG &amp; LLM Reliability Engineering Platform</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="{{ url_for('static', filename='css/variables.css') }}">
@@ -53,9 +53,80 @@
             <div class="stat-value" id="statChunks">0</div>
           </div>
           <div class="stat-card">
-            <div class="stat-icon" style="background: rgba(217,119,6,0.12); color: var(--color-warning);">&#9203;</div>
-            <div class="stat-label">Processing</div>
-            <div class="stat-value" id="statProcessing">0</div>
+            <div class="stat-icon" style="background: rgba(217,119,6,0.12); color: var(--color-warning);">&#128737;</div>
+            <div class="stat-label">Circuit Breaker</div>
+            <div class="stat-value" id="statCircuit">CLOSED</div>
+          </div>
+        </div>
+
+        <!-- ERP BUSINESS DOMAINS REPOSITORY HUB -->
+        <div class="card" style="margin-bottom: 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <div>
+              <div class="section-title" style="margin:0;">Enterprise ERP Business Domains</div>
+              <div style="font-size:12px; color:var(--color-text-muted); margin-top:2px;">
+                Multi-domain knowledge base with domain-scoped RAG retrieval, ingestion classification, and security isolation.
+              </div>
+            </div>
+            <span class="pill pill-success" style="font-size:11px;">7 Active ERP Modules</span>
+          </div>
+          <div class="erp-domain-grid" id="erpDomainGrid">
+            <div class="erp-domain-card active" data-domain="" id="erpCard-all">
+              <div class="domain-header">
+                <span class="domain-icon">&#127760;</span>
+                <span class="domain-count" id="erpCount-all">0</span>
+              </div>
+              <div class="domain-name">All Domains</div>
+            </div>
+            <div class="erp-domain-card" data-domain="finance" id="erpCard-finance">
+              <div class="domain-header">
+                <span class="domain-icon">&#128188;</span>
+                <span class="domain-count" id="erpCount-finance">0</span>
+              </div>
+              <div class="domain-name">Finance &amp; Accounting</div>
+            </div>
+            <div class="erp-domain-card" data-domain="hr" id="erpCard-hr">
+              <div class="domain-header">
+                <span class="domain-icon">&#128101;</span>
+                <span class="domain-count" id="erpCount-hr">0</span>
+              </div>
+              <div class="domain-name">HR &amp; Talent</div>
+            </div>
+            <div class="erp-domain-card" data-domain="supply_chain" id="erpCard-supply_chain">
+              <div class="domain-header">
+                <span class="domain-icon">&#128230;</span>
+                <span class="domain-count" id="erpCount-supply_chain">0</span>
+              </div>
+              <div class="domain-name">Supply Chain (SCM)</div>
+            </div>
+            <div class="erp-domain-card" data-domain="operations" id="erpCard-operations">
+              <div class="domain-header">
+                <span class="domain-icon">&#9881;</span>
+                <span class="domain-count" id="erpCount-operations">0</span>
+              </div>
+              <div class="domain-name">Operations &amp; Mfg</div>
+            </div>
+            <div class="erp-domain-card" data-domain="sales" id="erpCard-sales">
+              <div class="domain-header">
+                <span class="domain-icon">&#129309;</span>
+                <span class="domain-count" id="erpCount-sales">0</span>
+              </div>
+              <div class="domain-name">Sales &amp; CRM</div>
+            </div>
+            <div class="erp-domain-card" data-domain="legal" id="erpCard-legal">
+              <div class="domain-header">
+                <span class="domain-icon">&#9878;</span>
+                <span class="domain-count" id="erpCount-legal">0</span>
+              </div>
+              <div class="domain-name">Legal &amp; Risk</div>
+            </div>
+            <div class="erp-domain-card" data-domain="general" id="erpCard-general">
+              <div class="domain-header">
+                <span class="domain-icon">&#127963;</span>
+                <span class="domain-count" id="erpCount-general">0</span>
+              </div>
+              <div class="domain-name">Corporate &amp; General</div>
+            </div>
           </div>
         </div>
 
@@ -65,11 +136,14 @@
             <div class="dropzone" id="dashDropzone">
               <div class="dropzone-icon">&#8593;</div>
               <div class="dropzone-title">Drag &amp; drop files here</div>
-              <div class="dropzone-sub">PDF, TXT, Markdown, DOCX &middot; or click to browse</div>
+              <div class="dropzone-sub" id="dropzoneSubDash">PDF, TXT, Markdown, DOCX &middot; auto-classified into ERP domains</div>
             </div>
           </div>
           <div class="card">
-            <div class="section-title">Recent Documents</div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+              <div class="section-title" style="margin:0;">Recent Documents (<span id="dashActiveFilterLabel">All Domains</span>)</div>
+              <span class="pill pill-erp-corporate" style="font-size:10px;">🔒 Tenant Isolated</span>
+            </div>
             <div class="doc-list" id="recentDocList">
               <div class="empty-state">No documents uploaded yet.</div>
             </div>
@@ -77,26 +151,13 @@
         </div>
       </section>
 
-      <!-- UPLOAD VIEW -->
-      <section class="view" id="view-upload">
-        <div class="card">
-          <div class="section-title">Upload Documents</div>
-          <div class="dropzone" id="uploadDropzone">
-            <div class="dropzone-icon">&#8593;</div>
-            <div class="dropzone-title">Drag &amp; drop files here, or click to browse</div>
-            <div class="dropzone-sub">Supports PDF, TXT, Markdown, DOCX &middot; up to 25MB each</div>
-          </div>
-          <div class="upload-queue" id="uploadQueue"></div>
-        </div>
-      </section>
-
-      <!-- CHAT VIEW -->
+      <!-- CHAT VIEW WITH REAL-TIME PRODUCTION EVALUATION -->
       <section class="view" id="view-chat">
         <div class="grid-2">
           <div class="card chat-panel">
             <div class="chat-messages" id="chatMessages">
               <div class="empty-state" id="chatEmptyState">
-                Ask a question about your uploaded documents to get started.
+                Ask a question about your uploaded documents to get started. Real-time RAG evaluation (groundedness, context relevance, citation accuracy, and answer grades) will be computed live for every response.
               </div>
             </div>
             <div id="suggestedQuestionsBox" class="suggested-questions"></div>
@@ -106,16 +167,367 @@
             </div>
           </div>
           <div class="card">
-            <div class="section-title">Conversation Controls</div>
-            <div style="display:flex; flex-direction:column; gap:10px;">
-              <label style="font-size:12px; font-weight:600; color: var(--color-text-muted);">Filter by document</label>
-              <select id="documentFilter" style="padding:8px; border-radius:8px; border:1px solid var(--color-border); background: var(--color-surface-alt); color: var(--color-text);">
-                <option value="">All documents</option>
-              </select>
-              <button class="btn btn-secondary" id="clearChatBtn">Clear chat</button>
-              <button class="btn btn-secondary" id="exportChatBtn">Export chat (.json)</button>
+            <div class="section-title">ERP Retrieval &amp; Session Controls</div>
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <div>
+                <label style="font-size:12px; font-weight:600; color: var(--color-text-muted); display:block; margin-bottom:4px;">ERP Business Domain Scope</label>
+                <select id="chatErpDomain" style="width:100%; padding:8px; border-radius:8px; border:1px solid var(--color-border); background: var(--color-surface-alt); color: var(--color-text);">
+                  <option value="">🌐 All Business Domains (Auto-Detect)</option>
+                  <option value="finance">💼 Finance &amp; Accounting (F&amp;A)</option>
+                  <option value="hr">👥 Human Resources &amp; Talent (HRM)</option>
+                  <option value="supply_chain">📦 Supply Chain &amp; Procurement (SCM)</option>
+                  <option value="operations">⚙️ Operations &amp; Manufacturing (OPS)</option>
+                  <option value="sales">🤝 Sales, Contracts &amp; CRM (CRM)</option>
+                  <option value="legal">⚖️ Legal, Risk &amp; Compliance (GRC)</option>
+                  <option value="general">🏛️ Corporate &amp; General (CORP)</option>
+                </select>
+              </div>
+
+              <div>
+                <label style="font-size:12px; font-weight:600; color: var(--color-text-muted); display:block; margin-bottom:4px;">Filter by specific document</label>
+                <select id="documentFilter" style="width:100%; padding:8px; border-radius:8px; border:1px solid var(--color-border); background: var(--color-surface-alt); color: var(--color-text);">
+                  <option value="">All documents in scope</option>
+                </select>
+              </div>
+
+              <div>
+                <label style="font-size:12px; font-weight:600; color: var(--color-text-muted); display:block; margin-bottom:4px;">Retrieval Preset</label>
+                <div style="font-size:13px; font-weight:600; color:var(--color-primary); margin-bottom:4px;" id="chatActivePreset">Balanced (800 chars / Top 5 / Rerank)</div>
+                <div style="font-size:11px; color:var(--color-text-muted);">Change preset in the RAG Evaluation tab.</div>
+              </div>
+
+              <div style="border-top:1px solid var(--color-border); padding-top:10px; display:flex; flex-direction:column; gap:8px;">
+                <button class="btn btn-secondary" id="clearChatBtn">Clear chat</button>
+                <button class="btn btn-secondary" id="exportChatBtn">Export chat (.json)</button>
+              </div>
             </div>
           </div>
+        </div>
+      </section>
+
+      <!-- RAG EVALUATION VIEW -->
+      <section class="view" id="view-eval">
+        <!-- Real-Time Evaluation Scorecards -->
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(22,163,74,0.12); color: var(--color-success);">&#10004;</div>
+            <div class="stat-label">Faithfulness (Groundedness)</div>
+            <div class="stat-value" id="evalFaithfulness">100%</div>
+            <div style="font-size:11px; color:var(--color-text-muted); margin-top:4px;">Zero hallucinated claims</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(6,182,212,0.12); color: var(--color-accent);">&#128269;</div>
+            <div class="stat-label">Context Relevance</div>
+            <div class="stat-value" id="evalRelevance">100%</div>
+            <div style="font-size:11px; color:var(--color-text-muted); margin-top:4px;">Retrieval intent alignment</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: var(--color-primary-light); color: var(--color-primary-dark);">&#128206;</div>
+            <div class="stat-label">Citation Accuracy</div>
+            <div class="stat-value" id="evalCitations">100%</div>
+            <div style="font-size:11px; color:var(--color-text-muted); margin-top:4px;">Verified [n] source mappings</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(217,119,6,0.12); color: var(--color-warning);">&#127942;</div>
+            <div class="stat-label">Reliable Answer Rate</div>
+            <div class="stat-value" id="evalGroundedRatio">100%</div>
+            <div style="font-size:11px; color:var(--color-text-muted); margin-top:4px;">Correct &amp; Cited + Valid Refusal</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- Retrieval Presets Switcher -->
+          <div class="card">
+            <div class="section-title">Retrieval Presets (Evaluation Matrix)</div>
+            <p style="font-size:12px; color:var(--color-text-muted); margin-bottom:12px;">
+              Toggle configurations as described in the architecture specification to measure impact on grounded generation.
+            </p>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div class="preset-card" id="presetCard-baseline" style="padding:12px; border-radius:8px; border:1px solid var(--color-border); cursor:pointer;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong style="font-size:13px;">Baseline</strong>
+                  <span class="pill pill-muted" id="presetBadge-baseline">Inactive</span>
+                </div>
+                <div style="font-size:11px; color:var(--color-text-muted); margin-top:4px;">Chunk size: 500 &middot; Top-K: 3 &middot; Reranking: No</div>
+              </div>
+
+              <div class="preset-card active-preset" id="presetCard-balanced" style="padding:12px; border-radius:8px; border:1px solid var(--color-primary); cursor:pointer;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong style="font-size:13px; color:var(--color-primary);">Balanced</strong>
+                  <span class="pill pill-success" id="presetBadge-balanced">Active</span>
+                </div>
+                <div style="font-size:11px; color:var(--color-text-muted); margin-top:4px;">Chunk size: 800 &middot; Top-K: 5 &middot; Reranking: Hybrid (Semantic + Keywords)</div>
+              </div>
+
+              <div class="preset-card" id="presetCard-advanced" style="padding:12px; border-radius:8px; border:1px solid var(--color-border); cursor:pointer;">
+                <div style="display:flex; justify-content:space-between; align-items:center;">
+                  <strong style="font-size:13px;">Advanced</strong>
+                  <span class="pill pill-muted" id="presetBadge-advanced">Inactive</span>
+                </div>
+                <div style="font-size:11px; color:var(--color-text-muted); margin-top:4px;">Chunk size: 1200 &middot; Top-K: 8 &middot; Reranking: Deep Hybrid Fusion</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Answer Grade Breakdown -->
+          <div class="card">
+            <div class="section-title">Production Quality Distribution</div>
+            <p style="font-size:12px; color:var(--color-text-muted); margin-bottom:12px;">
+              Industrial grade classification based on context availability and citation verification.
+            </p>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600; margin-bottom:4px;">
+                  <span style="color:var(--color-success);">&#9679; CORRECT_AND_CITED</span>
+                  <span id="gradeCountCited">0 (0%)</span>
+                </div>
+                <div style="width:100%; height:8px; background:var(--color-surface-alt); border-radius:4px; overflow:hidden;">
+                  <div id="gradeBarCited" style="width:0%; height:100%; background:var(--color-success); border-radius:4px; transition:width 0.3s;"></div>
+                </div>
+              </div>
+
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600; margin-bottom:4px;">
+                  <span style="color:var(--color-accent);">&#9679; CORRECT_REFUSAL</span>
+                  <span id="gradeCountRefusal">0 (0%)</span>
+                </div>
+                <div style="width:100%; height:8px; background:var(--color-surface-alt); border-radius:4px; overflow:hidden;">
+                  <div id="gradeBarRefusal" style="width:0%; height:100%; background:var(--color-accent); border-radius:4px; transition:width 0.3s;"></div>
+                </div>
+              </div>
+
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600; margin-bottom:4px;">
+                  <span style="color:var(--color-warning);">&#9679; INCORRECT_REFUSAL</span>
+                  <span id="gradeCountBadRefusal">0 (0%)</span>
+                </div>
+                <div style="width:100%; height:8px; background:var(--color-surface-alt); border-radius:4px; overflow:hidden;">
+                  <div id="gradeBarBadRefusal" style="width:0%; height:100%; background:var(--color-warning); border-radius:4px; transition:width 0.3s;"></div>
+                </div>
+              </div>
+
+              <div>
+                <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600; margin-bottom:4px;">
+                  <span style="color:var(--color-danger);">&#9679; INCORRECT (Hallucination)</span>
+                  <span id="gradeCountIncorrect">0 (0%)</span>
+                </div>
+                <div style="width:100%; height:8px; background:var(--color-surface-alt); border-radius:4px; overflow:hidden;">
+                  <div id="gradeBarIncorrect" style="width:0%; height:100%; background:var(--color-danger); border-radius:4px; transition:width 0.3s;"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Live Evaluation Audit Table -->
+        <div class="card" style="margin-top:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+            <div class="section-title" style="margin:0;">Real-Time Production Query Evaluation Log</div>
+            <div style="font-size:12px; color:var(--color-text-muted);">Auto-saved to <code>results.csv</code></div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:12px; text-align:left;">
+              <thead>
+                <tr style="border-bottom:1px solid var(--color-border); color:var(--color-text-muted);">
+                  <th style="padding:8px;">Request ID</th>
+                  <th style="padding:8px;">Question</th>
+                  <th style="padding:8px;">Grade</th>
+                  <th style="padding:8px;">Faithfulness</th>
+                  <th style="padding:8px;">Relevance</th>
+                  <th style="padding:8px;">Citations</th>
+                  <th style="padding:8px;">Latency</th>
+                  <th style="padding:8px;">Action</th>
+                </tr>
+              </thead>
+              <tbody id="evalLogTableBody">
+                <tr><td colspan="8" style="padding:16px; text-align:center; color:var(--color-text-muted);">No evaluation records yet. Ask questions in Chat or run a Benchmark.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- RELIABILITY & BENCHMARKS VIEW -->
+      <section class="view" id="view-reliability">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(22,163,74,0.12); color: var(--color-success);">&#128737;</div>
+            <div class="stat-label">Circuit Breaker</div>
+            <div class="stat-value" id="relCircuitState" style="color:var(--color-success);">CLOSED</div>
+            <button class="btn btn-secondary" id="btnResetCircuit" style="margin-top:8px; font-size:11px; padding:4px 8px;">Reset Circuit</button>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: var(--color-primary-light); color: var(--color-primary-dark);">&#9881;</div>
+            <div class="stat-label">Active Concurrency / Queue</div>
+            <div class="stat-value" id="relConcurrency">0 / 5</div>
+            <div style="font-size:11px; color:var(--color-text-muted); margin-top:4px;" id="relQueue">Queue: 0 (Peak: 0)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(6,182,212,0.12); color: var(--color-accent);">&#9201;</div>
+            <div class="stat-label">Rate Limiter (RPM)</div>
+            <div class="stat-value" id="relRPM">0 / 60</div>
+            <div style="font-size:11px; color:var(--color-text-muted); margin-top:4px;" id="relTPM">TPM: 0 / 60,000</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(217,119,6,0.12); color: var(--color-warning);">&#9889;</div>
+            <div class="stat-label">Latency (p50 / p95 / p99)</div>
+            <div class="stat-value" id="relLatencyP50" style="font-size:18px;">-- / -- / --</div>
+            <div style="font-size:11px; color:var(--color-text-muted); margin-top:4px;">Milliseconds</div>
+          </div>
+        </div>
+
+        <div class="grid-2">
+          <!-- Stand-in Provider Simulation Tunables -->
+          <div class="card">
+            <div class="section-title">Stand-in Provider &amp; Provider Selection</div>
+            <p style="font-size:12px; color:var(--color-text-muted); margin-bottom:12px;">
+              Simulate latency, rate limits, and service failures for repeatable benchmarks without consuming provider quota.
+            </p>
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <div>
+                <label style="font-size:12px; font-weight:600; color:var(--color-text-muted); display:block; margin-bottom:4px;">Active LLM Provider</label>
+                <select id="selectProvider" style="width:100%; padding:8px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface-alt); color:var(--color-text);">
+                  <option value="gemini">Google Gemini (API Key required)</option>
+                  <option value="standin">Stand-in Provider (Simulation)</option>
+                  <option value="huggingface">Hugging Face Endpoint</option>
+                </select>
+              </div>
+
+              <div>
+                <label style="font-size:12px; font-weight:600; color:var(--color-text-muted); display:block; margin-bottom:4px;">Base Latency (ms): <span id="labelBaseLatency">320ms</span></label>
+                <input type="range" id="inputBaseLatency" min="50" max="1500" step="50" value="320" style="width:100%;">
+              </div>
+
+              <div>
+                <label style="font-size:12px; font-weight:600; color:var(--color-text-muted); display:block; margin-bottom:4px;">Simulated Failure Rate: <span id="labelFailureRate">0%</span></label>
+                <input type="range" id="inputFailureRate" min="0" max="0.5" step="0.05" value="0.0" style="width:100%;">
+              </div>
+
+              <div style="display:flex; align-items:center; gap:8px;">
+                <input type="checkbox" id="checkSimRateLimit">
+                <label for="checkSimRateLimit" style="font-size:12px; font-weight:600; cursor:pointer;">Simulate 429 Rate Limits during tests</label>
+              </div>
+
+              <button class="btn btn-primary" id="btnSaveStandin">Apply Reliability Tunables</button>
+            </div>
+          </div>
+
+          <!-- Benchmark Runner -->
+          <div class="card">
+            <div class="section-title">Automated Benchmark Runner</div>
+            <p style="font-size:12px; color:var(--color-text-muted); margin-bottom:12px;">
+              Execute required scenarios from the reliability specification. Results log directly to <code>results.csv</code>.
+            </p>
+            <div style="display:flex; flex-direction:column; gap:12px;">
+              <div>
+                <label style="font-size:12px; font-weight:600; color:var(--color-text-muted); display:block; margin-bottom:4px;">Benchmark Scenario</label>
+                <select id="selectScenario" style="width:100%; padding:8px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface-alt); color:var(--color-text);">
+                  <option value="Steady Load">Steady Load (Baseline system performance)</option>
+                  <option value="Burst Load">Burst Load (Sudden concurrent surge)</option>
+                  <option value="Sustained Overload">Sustained Overload (Backpressure testing)</option>
+                  <option value="Reduced RPM">Reduced RPM (Rate limiting &amp; retries)</option>
+                  <option value="Daily Budget Exhaustion">Daily Budget Exhaustion (Quota simulation)</option>
+                </select>
+              </div>
+
+              <div>
+                <label style="font-size:12px; font-weight:600; color:var(--color-text-muted); display:block; margin-bottom:4px;">Number of Requests</label>
+                <select id="selectReqCount" style="width:100%; padding:8px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface-alt); color:var(--color-text);">
+                  <option value="10">10 requests</option>
+                  <option value="20">20 requests</option>
+                  <option value="30">30 requests</option>
+                </select>
+              </div>
+
+              <div id="benchProgressBox" style="display:none;">
+                <div style="display:flex; justify-content:space-between; font-size:11px; margin-bottom:4px;">
+                  <span id="benchStatusText">Executing benchmark...</span>
+                  <span id="benchProgressText">0 / 10</span>
+                </div>
+                <div style="width:100%; height:8px; background:var(--color-surface-alt); border-radius:4px; overflow:hidden;">
+                  <div id="benchProgressBar" style="width:0%; height:100%; background:var(--color-primary); transition:width 0.2s;"></div>
+                </div>
+              </div>
+
+              <div style="display:flex; gap:10px;">
+                <button class="btn btn-primary" id="btnRunBenchmark" style="flex:1;">Run Benchmark</button>
+                <a href="/api/eval/benchmark/export" class="btn btn-secondary" id="btnExportCsv" style="text-decoration:none; text-align:center;">Download results.csv</a>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Latest Benchmark Report Card -->
+        <div class="card" id="benchmarkReportCard" style="margin-top:20px; display:none;">
+          <div class="section-title">Latest Benchmark Scenario Results</div>
+          <div class="stats-grid" style="margin-bottom:16px;">
+            <div class="stat-card">
+              <div class="stat-label">Success Rate</div>
+              <div class="stat-value" id="benchReportSuccess" style="color:var(--color-success);">--%</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Total Latency (p50 / p95)</div>
+              <div class="stat-value" id="benchReportLatency" style="font-size:18px;">-- / -- ms</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Achieved RPM</div>
+              <div class="stat-value" id="benchReportRPM">--</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-label">Est. Cost / 1k Answers</div>
+              <div class="stat-value" id="benchReportCost">$0.00</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- UPLOAD VIEW -->
+      <section class="view" id="view-upload">
+        <div class="card">
+          <div class="section-title">Upload Documents</div>
+
+          <!-- User Storage Quota, ERP Domain, & File Sizing Controls -->
+          <div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:16px; margin-bottom:16px; padding:14px 18px; border-radius:var(--radius-md); background:var(--color-surface-alt); border:1px solid var(--color-border);">
+            <div>
+              <div style="font-size:12px; font-weight:600; color:var(--color-text-muted);">Tenant Storage Quota (Encrypted &amp; Isolated)</div>
+              <div style="font-size:14px; font-weight:700; margin-top:2px;" id="quotaText">Loading quota...</div>
+              <div style="width:220px; height:6px; background:var(--color-border); border-radius:3px; margin-top:6px; overflow:hidden;">
+                <div id="quotaBar" style="width:0%; height:100%; background:var(--color-primary); transition:width 0.3s;"></div>
+              </div>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; align-items:center; gap:12px;">
+              <div style="display:flex; align-items:center; gap:6px;">
+                <label for="uploadErpDomainSelect" style="font-size:12px; font-weight:600; color:var(--color-text-muted);">Target ERP Domain:</label>
+                <select id="uploadErpDomainSelect" style="padding:6px 10px; font-size:12px; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                  <option value="">Auto-Detect (AI Classification)</option>
+                  <option value="finance">💼 Finance &amp; Accounting</option>
+                  <option value="hr">👥 Human Resources (HRM)</option>
+                  <option value="supply_chain">📦 Supply Chain (SCM)</option>
+                  <option value="operations">⚙️ Operations &amp; Manufacturing</option>
+                  <option value="sales">🤝 Sales &amp; CRM</option>
+                  <option value="legal">⚖️ Legal &amp; Risk (GRC)</option>
+                  <option value="general">🏛️ Corporate &amp; General</option>
+                </select>
+              </div>
+              <div style="display:flex; align-items:center; gap:6px;">
+                <label for="userFileSizeSelect" style="font-size:12px; font-weight:600; color:var(--color-text-muted);">Max Upload Size:</label>
+                <select id="userFileSizeSelect" style="padding:6px 10px; font-size:12px; border-radius:6px; border:1px solid var(--color-border); background:var(--color-surface); color:var(--color-text);">
+                  <option value="10">10 MB</option>
+                  <option value="25" selected>25 MB (Standard)</option>
+                  <option value="50">50 MB (Pro)</option>
+                  <option value="100">100 MB (Enterprise)</option>
+                </select>
+                <button class="btn btn-secondary" id="btnSaveFileSize" style="padding:6px 10px; font-size:12px;">Save Limit</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="dropzone" id="uploadDropzone">
+            <div class="dropzone-icon">&#8593;</div>
+            <div class="dropzone-title">Drag &amp; drop files here, or click to browse</div>
+            <div class="dropzone-sub" id="dropzoneSubSize">Supports PDF, TXT, Markdown, DOCX &middot; up to 25MB each</div>
+          </div>
+          <div class="upload-queue" id="uploadQueue"></div>
         </div>
       </section>
 
@@ -123,9 +535,28 @@
       <section class="view" id="view-documents">
         <div class="card">
           <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;">
-            <div class="section-title" style="margin:0;">Document Library</div>
+            <div>
+              <div class="section-title" style="margin:0;">Enterprise ERP Document Library</div>
+              <div style="font-size:12px; color:var(--color-text-muted); margin-top:2px;">
+                🔒 <strong>Tenant Privacy Active:</strong> Documents and embeddings are isolated to your user identity &amp; company tenant.
+              </div>
+            </div>
             <button class="btn btn-secondary" id="refreshEmbeddingsBtn">Refresh Embeddings</button>
           </div>
+
+          <!-- ERP Domain Filter Bar in Documents View -->
+          <div class="erp-filter-bar" id="docErpFilterBar">
+            <span style="font-size:12px; font-weight:700; color:var(--color-text-muted); margin-right:4px;">Filter ERP Domain:</span>
+            <button class="erp-filter-btn active" data-domain="">🌐 All</button>
+            <button class="erp-filter-btn" data-domain="finance">💼 Finance</button>
+            <button class="erp-filter-btn" data-domain="hr">👥 HR</button>
+            <button class="erp-filter-btn" data-domain="supply_chain">📦 SCM</button>
+            <button class="erp-filter-btn" data-domain="operations">⚙️ Ops</button>
+            <button class="erp-filter-btn" data-domain="sales">🤝 Sales</button>
+            <button class="erp-filter-btn" data-domain="legal">⚖️ Legal</button>
+            <button class="erp-filter-btn" data-domain="general">🏛️ General</button>
+          </div>
+
           <div class="doc-list" id="fullDocList">
             <div class="empty-state">No documents uploaded yet.</div>
           </div>
@@ -154,8 +585,8 @@
         </div>
         <div class="card">
           <p style="font-size:12px; color: var(--color-text-muted);">
-            Token counts are approximate (based on a cl100k-style tokenizer) and cost is
-            estimated using public reference pricing. Use for relative tracking, not billing.
+            Token counts are approximate and cost is estimated using public reference pricing.
+            Raw per-request telemetry is recorded to <code>results.csv</code>.
           </p>
         </div>
       </section>
@@ -170,6 +601,8 @@
 <script src="{{ url_for('static', filename='js/api.js') }}"></script>
 <script src="{{ url_for('static', filename='js/upload.js') }}"></script>
 <script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+<script src="{{ url_for('static', filename='js/eval.js') }}"></script>
+<script src="{{ url_for('static', filename='js/reliability.js') }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>

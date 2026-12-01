@@ -58,7 +58,7 @@ Install all project dependencies using pip.
 pip install -r requirements.txt
 ```
 
-This installs Flask, LangChain, ChromaDB, Sentence Transformers, Google Gemini integration, and all other required libraries.
+This installs FastAPI, Uvicorn, SQLAlchemy, LangChain, ChromaDB, Sentence Transformers, Google Gemini integration, and all other required libraries.
 
 ---
 
@@ -82,13 +82,17 @@ Replace:
 
 # Step 5: Run the Application
 
-Start the Flask application by running:
+Start the production-ready FastAPI ASGI application server by running:
 
 ```bash
 python app.py
 ```
+or directly via Uvicorn:
+```bash
+uvicorn app:app --host 0.0.0.0 --port 5000 --reload
+```
 
-If the installation is successful, the application will start without errors.
+If the installation is successful, the application will initialize the SQLite database, pre-warm models, and start without errors.
 
 Open your browser and navigate to:
 

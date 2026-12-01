@@ -1,13 +1,14 @@
 """
 utils/file_handler.py
 ----------------------
-Validates and saves uploaded files. Keeps upload-route code thin by
-centralizing all file-system + validation concerns here.
+Validates and saves uploaded files. Supports both FastAPI UploadFile and
+legacy FileStorage objects to ensure complete interoperability.
 """
 
 import os
+import shutil
+from typing import Any
 from werkzeug.utils import secure_filename
-from werkzeug.datastructures import FileStorage
 
 from config import Config
 from utils.helpers import new_id
@@ -32,54 +33,76 @@ def get_extension(filename: str) -> str:
     return filename.rsplit(".", 1)[1].lower() if "." in filename else ""
 
 
-def validate_file(file: FileStorage) -> None:
+def validate_file(file: Any) -> None:
     """
     Validate an incoming file before it touches disk.
-
-    Raises FileValidationError with a user-friendly message on any problem.
+    Supports FastAPI UploadFile and Werkzeug FileStorage.
     """
-    if file is None or file.filename == "":
+    if file is None:
         raise FileValidationError("No file was selected.")
 
-    if not allowed_file(file.filename):
+    filename = getattr(file, "filename", None) or ""
+    if not filename:
+        raise FileValidationError("No file was selected.")
+
+    if not allowed_file(filename):
         allowed = ", ".join(sorted(Config.ALLOWED_EXTENSIONS))
         raise FileValidationError(
-            f"Unsupported file type for '{file.filename}'. Allowed types: {allowed}."
+            f"Unsupported file type for '{filename}'. Allowed types: {allowed}."
         )
 
     # Determine size without loading the whole file into memory.
-    file.stream.seek(0, os.SEEK_END)
-    size = file.stream.tell()
-    file.stream.seek(0)
+    stream = getattr(file, "stream", getattr(file, "file", None))
+    if stream is not None and hasattr(stream, "seek") and hasattr(stream, "tell"):
+        stream.seek(0, os.SEEK_END)
+        size = stream.tell()
+        stream.seek(0)
+    elif hasattr(file, "size") and file.size is not None:
+        size = file.size
+    else:
+        size = 1  # Fallback
 
     if size == 0:
-        raise FileValidationError(f"'{file.filename}' is empty.")
+        raise FileValidationError(f"'{filename}' is empty.")
 
     if size > Config.MAX_CONTENT_LENGTH:
         max_mb = Config.MAX_CONTENT_LENGTH // (1024 * 1024)
-        raise FileValidationError(f"'{file.filename}' exceeds the {max_mb} MB size limit.")
+        raise FileValidationError(f"'{filename}' exceeds the {max_mb} MB size limit.")
 
 
-def save_file(file: FileStorage) -> dict:
+def save_file(file: Any) -> dict:
     """
     Validate then persist an uploaded file to the upload folder.
-
-    Returns metadata about the saved file: id, original name, stored path,
-    extension, and size in bytes.
+    Supports FastAPI UploadFile and Werkzeug FileStorage.
     """
     validate_file(file)
 
     Config.ensure_directories()
 
-    original_name = secure_filename(file.filename)
+    raw_filename = getattr(file, "filename", "upload.dat")
+    original_name = secure_filename(raw_filename)
     doc_id = new_id("doc")
     ext = get_extension(original_name)
     stored_name = f"{doc_id}.{ext}"
     stored_path = os.path.join(Config.UPLOAD_FOLDER, stored_name)
 
-    file.save(stored_path)
-    size = os.path.getsize(stored_path)
+    # Persist based on object type
+    if hasattr(file, "save"):
+        # Werkzeug FileStorage or similar
+        file.save(stored_path)
+    elif hasattr(file, "file"):
+        # FastAPI UploadFile
+        file.file.seek(0)
+        with open(stored_path, "wb") as buffer:
+            shutil.copyfileobj(file.file, buffer)
+    elif hasattr(file, "read"):
+        file.seek(0)
+        with open(stored_path, "wb") as buffer:
+            buffer.write(file.read())
+    else:
+        raise FileValidationError(f"Unable to read file stream for '{raw_filename}'")
 
+    size = os.path.getsize(stored_path)
     logger.info("Saved upload '%s' -> %s (%d bytes)", original_name, stored_path, size)
 
     return {

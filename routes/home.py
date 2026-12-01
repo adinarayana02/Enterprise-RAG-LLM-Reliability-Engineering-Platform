@@ -1,34 +1,34 @@
 """
 routes/home.py
 ---------------
-Renders the main dashboard page. All AI/business logic lives in services;
-this blueprint only handles page rendering.
+Renders the main dashboard page, upload page, and chat page using FastAPI.
 """
 
-from flask import Blueprint, render_template
+from fastapi import APIRouter, Request
 
 from config import validate_config
-from utils.decorators import login_required
+from utils.decorators import login_required, render_template
 
-home_bp = Blueprint("home", __name__)
+home_router = APIRouter(tags=["Home"])
+home_bp = home_router  # Backwards compatibility alias
 
 
-@home_bp.route("/")
+@home_router.api_route("/", methods=["GET", "HEAD"])
 @login_required
-def index():
+async def index(request: Request):
     warnings = validate_config()
-    return render_template("index.html", config_warnings=warnings)
+    return render_template("index.html", request=request, config_warnings=warnings)
 
 
-@home_bp.route("/upload-page")
+@home_router.api_route("/upload-page", methods=["GET", "HEAD"])
 @login_required
-def upload_page():
+async def upload_page(request: Request):
     """Standalone upload page (the main dashboard also has an Upload tab)."""
-    return render_template("upload.html")
+    return render_template("upload.html", request=request)
 
 
-@home_bp.route("/chat-page")
+@home_router.api_route("/chat-page", methods=["GET", "HEAD"])
 @login_required
-def chat_page():
+async def chat_page(request: Request):
     """Standalone chat page (the main dashboard also has a Chat tab)."""
-    return render_template("chat.html")
+    return render_template("chat.html", request=request)

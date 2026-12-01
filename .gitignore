@@ -1,0 +1,35 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+venv/
+env/
+ENV/
+
+# Environment secrets
+.env
+
+# Application databases & runtime artifacts
+database/*.db
+database/*.db-shm
+database/*.db-wal
+database/*.sqlite*
+database/chroma_db/
+database/documents_registry.json
+database/__pycache__/
+documents/uploaded_files/
+reports/*.log
+results.csv
+
+# Test & coverage caches
+.pytest_cache/
+.coverage
+htmlcov/
+
+# IDE & OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

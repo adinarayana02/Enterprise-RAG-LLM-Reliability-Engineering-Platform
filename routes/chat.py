@@ -1,16 +1,13 @@
 """
 routes/chat.py
 ----------------
-Chat endpoints: ask a question (runs the full RAG pipeline), clear a
-session's history, and export chat history (bonus feature).
-
-Conversation memory is scoped per logged-in user: the client-supplied
-session_id (one per browser tab) is namespaced under the current username
-so that (a) different users never see each other's chat history, and
-(b) multiple tabs for the same user can still keep independent threads.
+FastAPI Chat endpoints: ask a question (runs the full RAG pipeline), clear a
+session's history, and export chat history.
+Enforces multi-tenant data privacy so users can only query their own documents.
 """
 
-from flask import Blueprint, request, jsonify
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
 
 from services.rag_pipeline import answer_question, PipelineError
 from services.memory import clear_session, export_session
@@ -20,7 +17,8 @@ from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-chat_bp = Blueprint("chat", __name__, url_prefix="/api/chat")
+chat_router = APIRouter(prefix="/api/chat", tags=["Chat"])
+chat_bp = chat_router  # Backwards compatibility alias
 
 
 def _scoped_session_id(raw_session_id: str) -> str:
@@ -28,40 +26,64 @@ def _scoped_session_id(raw_session_id: str) -> str:
     return f"{current_username()}::{raw_session_id or 'default'}"
 
 
-@chat_bp.route("/ask", methods=["POST"])
+@chat_router.post("/ask")
 @login_required
-def ask():
-    payload = request.get_json(silent=True) or {}
+async def ask(request: Request):
+    """
+    Execute multi-tenant RAG query. Searches only documents owned by the
+    authenticated user (unless admin).
+    """
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+
     question = (payload.get("question") or "").strip()
     session_id = _scoped_session_id(payload.get("session_id"))
     document_filter = payload.get("document_filter") or None
+    erp_domain = payload.get("erp_domain") or None
+
+    username = request.session.get("username", "demo")
+    role = request.session.get("role", "user")
+    is_admin = (role == "admin")
 
     if not question:
-        return jsonify(error_response("Question cannot be empty.", "EMPTY_QUESTION")), 400
+        return JSONResponse(error_response("Question cannot be empty.", "EMPTY_QUESTION"), status_code=400)
 
     try:
-        result = answer_question(question, session_id, document_filter=document_filter)
-        return jsonify(success_response(data=result))
+        result = answer_question(
+            question,
+            session_id,
+            document_filter=document_filter,
+            user_filter=username,
+            is_admin=is_admin,
+            erp_domain=erp_domain,
+        )
+        return success_response(data=result)
     except PipelineError as e:
         logger.warning("Chat pipeline error: %s", e)
-        return jsonify(error_response(str(e), "PIPELINE_ERROR")), 400
+        return JSONResponse(error_response(str(e), "PIPELINE_ERROR"), status_code=400)
     except Exception as e:
         logger.exception("Unexpected chat error")
-        return jsonify(error_response(f"Unexpected server error: {e}", "SERVER_ERROR")), 500
+        return JSONResponse(error_response(f"Unexpected server error: {e}", "SERVER_ERROR"), status_code=500)
 
 
-@chat_bp.route("/clear", methods=["POST"])
+@chat_router.post("/clear")
 @login_required
-def clear():
-    payload = request.get_json(silent=True) or {}
+async def clear(request: Request):
+    try:
+        payload = await request.json()
+    except Exception:
+        payload = {}
+
     session_id = _scoped_session_id(payload.get("session_id"))
     clear_session(session_id)
-    return jsonify(success_response(message="Chat history cleared."))
+    return success_response(message="Chat history cleared.")
 
 
-@chat_bp.route("/export", methods=["GET"])
+@chat_router.get("/export")
 @login_required
-def export():
-    session_id = _scoped_session_id(request.args.get("session_id", "default"))
-    data = export_session(session_id)
-    return jsonify(success_response(data=data))
+async def export(request: Request, session_id: str = "default"):
+    scoped_id = _scoped_session_id(session_id)
+    data = export_session(scoped_id)
+    return success_response(data=data)

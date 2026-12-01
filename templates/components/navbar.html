@@ -5,10 +5,11 @@
     </button>
     <div>
       <div class="navbar-title" id="viewTitle">Dashboard</div>
-      <div class="navbar-subtitle">Document Intelligence Platform</div>
+      <div class="navbar-subtitle">Enterprise ERP Knowledge Platform &middot; All Business Domains</div>
     </div>
   </div>
   <div class="navbar-actions">
+    <span class="pill pill-erp-corporate" style="font-size:11px;">&#127970; {{ session.get('company_name', 'Acme Global Inc.') }} &middot; {{ session.get('department', 'Enterprise') }}</span>
     <span class="pill pill-muted" id="healthPill">Checking status…</span>
     {% if session.get('username') %}
     <div style="display:flex; align-items:center; gap:10px; padding-left:8px; border-left:1px solid var(--color-border); margin-left:4px;">

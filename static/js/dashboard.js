@@ -8,8 +8,41 @@
  */
 
 const DashboardModule = (() => {
+  let activeErpDomain = "";
+
   function extIcon(ext) {
     return (ext || "").toUpperCase().slice(0, 4) || "DOC";
+  }
+
+  function erpBadge(doc) {
+    const domain = (doc.erp_domain || "general").toLowerCase();
+    const iconMap = {
+      finance: "💼",
+      hr: "👥",
+      supply_chain: "📦",
+      operations: "⚙️",
+      sales: "🤝",
+      legal: "⚖️",
+      general: "🏛️",
+    };
+    const labelMap = {
+      finance: "Finance",
+      hr: "HR & Talent",
+      supply_chain: "Supply Chain",
+      operations: "Operations",
+      sales: "Sales & CRM",
+      legal: "Legal & Risk",
+      general: "General",
+    };
+    const icon = iconMap[domain] || "📄";
+    const label = labelMap[domain] || domain.toUpperCase();
+    const badgeClass = `pill-erp-${domain.replace("_", "-")}`;
+
+    let extra = "";
+    if (doc.doc_type) extra += ` · ${doc.doc_type}`;
+    if (doc.fiscal_period) extra += ` · ${doc.fiscal_period}`;
+
+    return `<span class="pill-erp ${badgeClass}" title="${label}${extra}">${icon} ${label}${extra ? `<span style="font-weight:500; opacity:0.85;">${extra}</span>` : ""}</span>`;
   }
 
   function statusPill(doc) {
@@ -28,8 +61,12 @@ const DashboardModule = (() => {
     row.innerHTML = `
       <div class="doc-icon">${extIcon(doc.extension)}</div>
       <div class="doc-meta">
-        <div class="doc-name">${doc.original_name}</div>
-        <div class="doc-sub">${doc.total_pages} pages · ${doc.total_chunks} chunks ${statusPill(doc).replace(/<[^>]+>/g, m => m).length ? '' : ''}</div>
+        <div class="doc-name" style="display:flex; flex-wrap:wrap; align-items:center; gap:8px;">
+          <span style="font-weight:600;">${doc.original_name}</span>
+          ${erpBadge(doc)}
+          <span style="font-size:10px; font-weight:600; padding:2px 6px; border-radius:4px; background:var(--color-surface-alt); border:1px solid var(--color-border); color:var(--color-text-muted);">🔒 ${doc.company_name ? doc.company_name + ' · ' : ''}${doc.owner_username || 'Private'}</span>
+        </div>
+        <div class="doc-sub">${doc.size_formatted || '0 KB'} · ${doc.total_pages} pages · ${doc.total_chunks} chunks</div>
       </div>
       ${statusPill(doc)}
       ${withDelete ? `<div class="doc-actions"><button class="icon-btn danger" data-doc-id="${doc.doc_id}" title="Delete">🗑️</button></div>` : ""}
@@ -50,20 +87,35 @@ const DashboardModule = (() => {
     return row;
   }
 
-  async function refreshDocuments() {
+  async function refreshDocuments(domain = activeErpDomain) {
     try {
-      const res = await Api.listDocuments();
+      const res = await Api.listDocuments(domain);
       const docs = res.data || [];
 
       const recentList = document.getElementById("recentDocList");
       const fullList = document.getElementById("fullDocList");
       const filterSelect = document.getElementById("documentFilter");
+      const activeFilterLabel = document.getElementById("dashActiveFilterLabel");
+
+      if (activeFilterLabel) {
+        const domainNames = {
+          "": "All Domains",
+          finance: "Finance & Accounting",
+          hr: "HR & Talent",
+          supply_chain: "Supply Chain",
+          operations: "Operations & Mfg",
+          sales: "Sales & CRM",
+          legal: "Legal & Risk",
+          general: "Corporate & General",
+        };
+        activeFilterLabel.textContent = domainNames[domain] || domain || "All Domains";
+      }
 
       [recentList, fullList].forEach((el) => el && (el.innerHTML = ""));
 
       if (!docs.length) {
-        if (recentList) recentList.innerHTML = '<div class="empty-state">No documents uploaded yet.</div>';
-        if (fullList) fullList.innerHTML = '<div class="empty-state">No documents uploaded yet.</div>';
+        if (recentList) recentList.innerHTML = `<div class="empty-state">No ${domain ? domain.replace('_', ' ') + ' ' : ''}documents uploaded yet.</div>`;
+        if (fullList) fullList.innerHTML = `<div class="empty-state">No ${domain ? domain.replace('_', ' ') + ' ' : ''}documents uploaded yet.</div>`;
       } else {
         docs.slice(0, 5).forEach((doc) => recentList && recentList.appendChild(renderDocRow(doc, { withDelete: false })));
         docs.forEach((doc) => fullList && fullList.appendChild(renderDocRow(doc, { withDelete: true })));
@@ -71,13 +123,13 @@ const DashboardModule = (() => {
 
       if (filterSelect) {
         const currentValue = filterSelect.value;
-        filterSelect.innerHTML = '<option value="">All documents</option>';
+        filterSelect.innerHTML = '<option value="">All documents in scope</option>';
         docs
           .filter((d) => d.status === "processed")
           .forEach((d) => {
             const opt = document.createElement("option");
             opt.value = d.original_name;
-            opt.textContent = d.original_name;
+            opt.textContent = `[${(d.erp_domain || 'GEN').toUpperCase()}] ${d.original_name}`;
             filterSelect.appendChild(opt);
           });
         filterSelect.value = currentValue;
@@ -99,6 +151,15 @@ const DashboardModule = (() => {
       set("statPages", s.total_pages ?? 0);
       set("statChunks", s.total_chunks ?? 0);
       set("statProcessing", s.processing ?? 0);
+      set("statCircuit", s.circuit_state ?? "CLOSED");
+
+      // Update ERP domain distribution counts
+      set("erpCount-all", s.total_documents ?? 0);
+      if (s.erp_domain_breakdown) {
+        for (const [dom, count] of Object.entries(s.erp_domain_breakdown)) {
+          set(`erpCount-${dom}`, count);
+        }
+      }
     } catch (err) {
       // Non-fatal; stats card just stays at previous values.
     }
@@ -139,11 +200,47 @@ const DashboardModule = (() => {
     }
   }
 
+  async function refreshQuota() {
+    try {
+      const res = await Api.getUserQuota();
+      const q = res.data;
+      if (!q) return;
+      const quotaText = document.getElementById("quotaText");
+      const quotaBar = document.getElementById("quotaBar");
+      const maxUploadText = document.getElementById("maxUploadSizeBadge");
+      const dropzoneSub = document.getElementById("dropzoneSubSize");
+      const dropzoneSubDash = document.getElementById("dropzoneSubDash");
+
+      if (quotaText) {
+        quotaText.textContent = `${q.used_formatted} / ${q.quota_mb} MB (${q.quota_pct}%)`;
+      }
+      if (quotaBar) {
+        quotaBar.style.width = `${Math.min(100, q.quota_pct)}%`;
+        if (q.quota_pct > 90) {
+          quotaBar.style.background = "var(--color-danger)";
+        } else if (q.quota_pct > 70) {
+          quotaBar.style.background = "var(--color-warning)";
+        } else {
+          quotaBar.style.background = "var(--color-primary)";
+        }
+      }
+      if (maxUploadText) {
+        maxUploadText.textContent = `${q.max_file_size_formatted}`;
+      }
+      const desc = `Supports PDF, DOCX, XLSX, CSV, TXT, MD · up to ${q.max_file_size_formatted} per file · Storage: ${q.used_formatted} / ${q.quota_mb} MB`;
+      if (dropzoneSub) dropzoneSub.textContent = desc;
+      if (dropzoneSubDash) dropzoneSubDash.textContent = desc;
+    } catch (err) {
+      // Non-fatal
+    }
+  }
+
   function refreshAll() {
     refreshDocuments();
     refreshStats();
     refreshUsage();
     refreshHealth();
+    refreshQuota();
   }
 
   function bindRefreshEmbeddings() {
@@ -168,9 +265,58 @@ const DashboardModule = (() => {
     });
   }
 
+  function bindErpDomainFilters() {
+    function setActiveDomain(domain) {
+      activeErpDomain = domain || "";
+
+      // Sync dashboard cards
+      document.querySelectorAll("#erpDomainGrid .erp-domain-card").forEach((card) => {
+        if ((card.getAttribute("data-domain") || "") === activeErpDomain) {
+          card.classList.add("active");
+        } else {
+          card.classList.remove("active");
+        }
+      });
+
+      // Sync document library filter buttons
+      document.querySelectorAll("#docErpFilterBar .erp-filter-btn").forEach((btn) => {
+        if ((btn.getAttribute("data-domain") || "") === activeErpDomain) {
+          btn.classList.add("active");
+        } else {
+          btn.classList.remove("active");
+        }
+      });
+
+      // Optionally sync chat domain selector
+      const chatSelect = document.getElementById("chatErpDomain");
+      if (chatSelect && activeErpDomain) {
+        chatSelect.value = activeErpDomain;
+      }
+
+      refreshDocuments(activeErpDomain);
+    }
+
+    // Bind dashboard cards
+    document.querySelectorAll("#erpDomainGrid .erp-domain-card").forEach((card) => {
+      card.addEventListener("click", () => {
+        const dom = card.getAttribute("data-domain") || "";
+        setActiveDomain(dom);
+      });
+    });
+
+    // Bind document library filter buttons
+    document.querySelectorAll("#docErpFilterBar .erp-filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const dom = btn.getAttribute("data-domain") || "";
+        setActiveDomain(dom);
+      });
+    });
+  }
+
   function init() {
     refreshAll();
     bindRefreshEmbeddings();
+    bindErpDomainFilters();
     document.addEventListener("documents:changed", refreshAll);
     document.addEventListener("usage:changed", refreshUsage);
     setInterval(refreshHealth, 30000);

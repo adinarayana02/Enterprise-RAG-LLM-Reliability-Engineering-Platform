@@ -123,9 +123,18 @@ input, textarea, select {
   font-weight: 600;
 }
 .pill-success { background: rgba(22, 163, 74, 0.12); color: var(--color-success); }
+.pill-accent { background: rgba(6, 182, 212, 0.12); color: var(--color-accent); }
 .pill-warning { background: rgba(217, 119, 6, 0.12); color: var(--color-warning); }
 .pill-danger { background: rgba(220, 38, 38, 0.12); color: var(--color-danger); }
 .pill-muted { background: var(--color-surface-alt); color: var(--color-text-muted); }
+
+.preset-card {
+  transition: all var(--transition-fast);
+}
+.preset-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
 
 .empty-state {
   text-align: center;
@@ -140,4 +149,144 @@ input, textarea, select {
   grid-template-columns: 1.15fr 0.85fr;
   gap: 24px;
   align-items: start;
+}
+
+/* ERP Business Domain Badges & Navigation */
+.pill-erp {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.pill-erp-finance       { background: rgba(16, 185, 129, 0.14); color: #059669; border: 1px solid rgba(16, 185, 129, 0.3); }
+.pill-erp-hr            { background: rgba(59, 130, 246, 0.14); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.3); }
+.pill-erp-supply-chain  { background: rgba(245, 158, 11, 0.14); color: #d97706; border: 1px solid rgba(245, 158, 11, 0.3); }
+.pill-erp-operations    { background: rgba(139, 92, 246, 0.14); color: #7c3aed; border: 1px solid rgba(139, 92, 246, 0.3); }
+.pill-erp-sales         { background: rgba(236, 72, 153, 0.14); color: #db2777; border: 1px solid rgba(236, 72, 153, 0.3); }
+.pill-erp-legal         { background: rgba(220, 38, 38, 0.14);  color: #dc2626; border: 1px solid rgba(220, 38, 38, 0.3); }
+.pill-erp-general,
+.pill-erp-corporate     { background: rgba(100, 116, 139, 0.14); color: #475569; border: 1px solid rgba(100, 116, 139, 0.3); }
+
+/* ERP Filter Pills Toolbar */
+.erp-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+  padding: 8px 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+.erp-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  background: var(--color-surface-alt);
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-border);
+  transition: all var(--transition-fast);
+}
+.erp-filter-btn:hover {
+  background: var(--color-border);
+  color: var(--color-text);
+}
+.erp-filter-btn.active {
+  background: var(--color-primary);
+  color: #fff;
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-sm);
+}
+.erp-filter-btn .erp-count {
+  font-size: 10px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.12);
+}
+.erp-filter-btn.active .erp-count {
+  background: rgba(255, 255, 255, 0.3);
+  color: #fff;
+}
+
+/* ERP Domain Grid on Dashboard */
+.erp-domain-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 10px;
+  margin-bottom: 20px;
+}
+.erp-domain-card {
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.erp-domain-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+  border-color: var(--color-primary);
+}
+.erp-domain-card.active {
+  border-color: var(--color-primary);
+  background: var(--color-primary-light);
+}
+.erp-domain-card .domain-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.erp-domain-card .domain-icon {
+  font-size: 18px;
+}
+.erp-domain-card .domain-count {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--color-text);
+}
+.erp-domain-card .domain-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  line-height: 1.2;
+}
+
+/* Suggested Questions Pills */
+.suggested-questions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  background: var(--color-surface-alt);
+  border-top: 1px solid var(--color-border);
+}
+.suggested-q-btn {
+  font-size: 11px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+.suggested-q-btn:hover {
+  background: var(--color-primary-light);
+  color: var(--color-primary-dark);
+  border-color: var(--color-primary);
 }

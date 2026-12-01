@@ -1,7 +1,21 @@
 
-## Enterprise RAG & LLM Reliability Engineering Platform
+## Enterprise ERP RAG & LLM Reliability Engineering Platform
 
-The Relay is an enterprise-oriented Retrieval-Augmented Generation (RAG) and LLM reliability engineering platform designed to improve the accuracy, performance, scalability, and resilience of document-grounded AI applications.
+The Relay is a multi-tenant, production-grade **Enterprise ERP Retrieval-Augmented Generation (RAG)** and **LLM Reliability Engineering Platform** powered by FastAPI, SQLite/SQLAlchemy, ChromaDB, and Google Gemini.
+
+Built for real-world enterprise operations, The Relay unifies document intelligence across **all 7 core corporate ERP domains** with strict tenant isolation, per-user file sizing and storage quotas, prompt-injection defense, PII redaction, hybrid RRF retrieval, real-time evaluation, and fault-tolerant LLM reliability engineering.
+
+### Enterprise ERP Business Domains Supported
+
+| Code | ERP Domain | Document Types Covered | Domain RAG Guardrails |
+|---|---|---|---|
+| `FIN` | **Finance & Accounting** | Invoices, Purchase Orders, Tax Returns, Balance Sheets, Expense Reports, Budget Audits | Exact numerical attribution, currency & line-item precision |
+| `HRM` | **Human Resources & Talent** | Employee Handbooks, Leave/Payroll Policies, Benefits Guides, Onboarding SOPs | Tenure/eligibility precision, policy section citations |
+| `SCM` | **Supply Chain & Procurement** | Vendor Agreements, RFP/RFQ Bids, Bill of Materials (BOM), Inventory & Freight SOPs | Part numbers, lead times, Incoterms & SLA penalties |
+| `OPS` | **Operations & Manufacturing** | Standard Operating Procedures (SOPs), QA Manuals, ISO Standards, Maintenance Guides | Strict chronological steps, OSHA/ISO tolerance limits |
+| `CRM` | **Sales, CRM & Contracts** | Master Services Agreements (MSA), Statements of Work (SOW), Pricing Rate Cards, SLAs | Deliverables, milestone schedules, liability caps & renewals |
+| `GRC` | **Legal, Risk & Compliance** | SOC 2, ISO 27001, GDPR, HIPAA Compliance, NDAs, Audit Reports, Risk Assessments | Statutory clauses, governing law & audit obligations |
+| `CORP` | **Corporate & General** | Executive Briefings, Board Minutes, Cross-Departmental Strategy | Grounded executive synthesis with source citations |
 
 Traditional RAG systems primarily focus on retrieving relevant document chunks and generating responses using large language models. However, operating reliable AI applications in real-world environments introduces additional engineering challenges:
 
@@ -319,48 +333,100 @@ http://localhost:5000
 ### 6. Run Tests
 
 ```bash
+# Run with standard Python unittest:
+python -m unittest discover tests/
+
+# Or run with pytest:
 pytest tests/ -v
 ```
 
 ---
 
+## API Reference
+
+### ERP & Document Management Endpoints
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/api/erp/domains` | `GET` | Retrieve the 7-module ERP domain metadata registry |
+| `/api/stats` | `GET` | Tenant-scoped dashboard metrics & ERP domain distribution |
+| `/api/upload` | `POST` | Multi-file ingestion (PDF, DOCX, XLSX, CSV, TXT, MD) with auto/explicit ERP classification |
+| `/api/documents` | `GET` | List tenant-isolated documents with optional `?erp_domain=` filter |
+| `/api/documents/quota` | `GET` | Check personal storage quota & per-file upload limits |
+| `/api/documents/settings` | `POST` | Update per-user max upload size limit (10–100 MB) |
+| `/api/chat/ask` | `POST` | Multi-tenant ERP RAG query with prompt injection defense, PII redaction, and live evaluation |
+
+### Evaluation & Benchmarking Endpoints
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/api/eval/stats` | `GET` | Aggregated evaluation metrics (Faithfulness %, Relevance %, Citations %, Grade distribution) |
+| `/api/eval/recent` | `GET` | List of recent production query evaluations with claim-level analysis |
+| `/api/eval/configs` | `GET` | Active retrieval preset and available configurations |
+| `/api/eval/configs` | `POST` | Switch active retrieval preset (`baseline`, `balanced`, `advanced`) |
+| `/api/eval/benchmark/run` | `POST` | Execute controlled benchmark scenario (Steady Load, Burst Load, Sustained Overload, etc.) |
+| `/api/eval/benchmark/status` | `GET` | Live progress, status, and summary of running/latest benchmark |
+| `/api/eval/benchmark/export` | `GET` | Download raw `results.csv` dataset |
+
+### Reliability Engineering Endpoints
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/api/reliability/stats` | `GET` | Live telemetry (Circuit Breaker status, active concurrency, queue depth, RPM, TPM, p50/p95/p99 latencies) |
+| `/api/reliability/circuit-breaker/reset` | `POST` | Manually reset Circuit Breaker to `CLOSED` |
+| `/api/reliability/config` | `POST` | Update reliability tunables (max RPM, max TPM, concurrency, queue depth, provider choice) |
+| `/api/reliability/standin/config` | `POST` | Configure Stand-in Provider simulator (base latency, failure rate, simulate rate limits) |
+
+---
+
 ## Features
 
-### Core RAG Features
+### Core ERP RAG & Security Features
 
-- Multi-file document upload (PDF, TXT, Markdown, DOCX).
-- Automatic text extraction and preprocessing.
-- Configurable document chunking.
-- Sentence Transformer embeddings.
-- Persistent ChromaDB vector storage.
-- Semantic Top-K document retrieval.
-- Source citations (document, page, chunk).
-- Context-aware grounded answer generation.
-- Conversation history and memory.
-- Responsive document chat interface.
-- Document management (upload, delete, refresh embeddings).
+- **7-Module Enterprise ERP Classification:** Auto-classifies uploaded documents into `finance`, `hr`, `supply_chain`, `operations`, `sales`, `legal`, or `general` and extracts fiscal periods (e.g., `Q3-2025`, `FY2026`).
+- **Multi-Tenant SQLite/SQLAlchemy Storage & Privacy:** Stores salted PBKDF2/scrypt credentials, company tenants (`CompanyModel`), document metadata, permissions, and audit logs (`database/enterprise_rag.db`).
+- **Per-User File Sizing & Quotas:** Users can configure personal max file sizes (10–100 MB) while enforcing tenant storage quotas.
+- **Prompt Injection Defense & PII Redaction:** Detects adversarial jailbreak patterns and redacts emails, phones, SSNs, credit cards, API keys, and IPs prior to external LLM transmission.
+- **Multi-Format Enterprise Ingestion:** PDF, DOCX (paragraphs + tables), Excel XLSX (multi-sheet), CSV ledgers, TXT, and Markdown.
+- **Hybrid RRF Retrieval & Metadata Scoping:** Combines semantic cosine search in ChromaDB with keyword scoring and metadata filtering by `owner_username` and `erp_domain`.
+- **Source Citations & Conversation Memory:** Verifies inline `[1]`, `[2]` citations with document, page, chunk, and ERP domain tags.
+- **FastAPI ASGI Server:** High-performance FastAPI + Uvicorn ASGI backend with background model warm-up (`http://localhost:5000`).
 
-### Advanced Reliability and Evaluation Roadmap
+### Advanced Reliability and Real-Time Production Evaluation (Implemented)
 
-- Configurable retrieval experiments.
-- Dense and BM25 hybrid retrieval.
-- Reciprocal Rank Fusion.
-- Optional Cross-Encoder reranking.
-- Retrieval and answer-quality evaluation.
-- Citation validation.
-- LLM provider abstraction.
-- Request and token rate limiting.
-- Concurrency management.
-- Bounded queues and backpressure.
-- Exponential backoff and controlled retries.
-- Circuit-breaker behavior.
-- Stand-in provider for simulated failures.
-- Controlled load testing.
-- CSV-based benchmark reporting.
-- Latency and reliability analysis.
-- Document versioning and freshness validation.
-
-Advanced capabilities should be marked as implemented only after they have been integrated and validated in the repository.
+- **Real-Time Production RAG Evaluation:**
+  - Automated Context Relevance evaluation for every query turn.
+  - Sentence-level Groundedness / Faithfulness analysis (detects unsupported claims and hallucinations).
+  - Granular Citation Validation (verifies `[1]`, `[2]` mapping directly against source chunks).
+  - Industrial Answer Quality Classification (`CORRECT_AND_CITED`, `CORRECT_REFUSAL`, `INCORRECT_REFUSAL`, `INCORRECT`).
+  - Real-time audit log stream and in-memory telemetry dashboard.
+- **Configurable Retrieval Configurations:**
+  - `Baseline`: Chunk size 500, Top-K 3, Reranking No.
+  - `Balanced`: Chunk size 800, Top-K 5, Hybrid semantic + keyword reranking.
+  - `Advanced`: Chunk size 1200, Top-K 8, Deep hybrid fusion.
+- **LLM Reliability Engineering Layer:**
+  - Sliding window Rate Limiting (RPM controls).
+  - Token Limiting (TPM tracking & Daily Budget enforcement).
+  - Concurrency Controller with thread-safe semaphore.
+  - Bounded Request Queue with backpressure rejection (`429` / `503`).
+  - Circuit Breaker with `CLOSED`, `OPEN`, and `HALF_OPEN` states, recovery probe, and manual reset.
+  - Error classification (retryable vs non-retryable) with exponential backoff and randomized full jitter.
+- **Provider Abstraction & Stand-in Simulation:**
+  - Primary Google Gemini integration (`gemini-1.5-flash`, `gemini-1.5-pro`).
+  - High-fidelity Stand-in Provider for repeatable zero-cost benchmarks (simulating latency, 429 rate limits, 503 outages, and daily quota exhaustion).
+  - Optional Hugging Face inference endpoint fallback.
+- **Automated Scenario Benchmarking Suite:**
+  - `Steady Load`: Baseline system performance.
+  - `Burst Load`: Concurrent request surges.
+  - `Sustained Overload`: Bounded queue and backpressure handling.
+  - `Reduced RPM`: Throttled rate limits & retry backoff.
+  - `Daily Budget Exhaustion`: Quota exhaustion simulation.
+  - Raw per-request measurements automatically exported to `results.csv`.
+  - Latency percentiles (p50, p95, p99), success rate %, average retries, tokens per answer, and estimated cost per 1,000 answers.
+- **Interactive UI Views:**
+  - Dedicated RAG Evaluation Dashboard with real-time scorecards, quality distribution, and audit log.
+  - Dedicated Reliability & Load Testing Dashboard with live circuit breaker controls, stand-in simulator tunables, and benchmark runner.
+  - Live per-message evaluation badge in Document Chat with expandable claim-by-claim grounding inspection.
 
 ---
 

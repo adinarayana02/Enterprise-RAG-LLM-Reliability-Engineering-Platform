@@ -1,245 +1,62 @@
 """
 services/llm_service.py
 -----------------------
-LLM wrapper for Hugging Face models using LangChain.
+LLM abstraction wrapper maintaining backward compatibility.
+Delegates to the active LLM provider (Google Gemini, Stand-in Provider, or Hugging Face).
 """
 
-from typing import List
-import re
+from typing import List, Dict, Any, Optional
 
-from langchain_core.prompts import ChatPromptTemplate
-from langchain_huggingface import ChatHuggingFace, HuggingFaceEndpoint
-
-from config import Config
-from utils.token_counter import count_tokens, usage_tracker
+from services.llm_provider import (
+    get_active_provider,
+    set_active_provider,
+    SYSTEM_PROMPT,
+    USER_TEMPLATE,
+)
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-_llm_instance = None
 
-
-SYSTEM_PROMPT = """
-You are an Enterprise Document Intelligence Assistant.
-
-Rules:
-1. Answer ONLY from the provided context.
-2. Never invent information.
-3. If the answer is not contained in the context, reply exactly:
-"I don't know based on the provided documents."
-4. Cite the relevant context using [1], [2], etc.
-5. Be concise, professional, and accurate.
-"""
-
-
-USER_TEMPLATE = """
-Conversation History:
-{history}
-
-Context:
-{context}
-
-Citation List:
-{citation_list}
-
-Question:
-{question}
-
-Answer:
-"""
-
-
-# --------------------------------------------------------
-# LLM
-# --------------------------------------------------------
-
-def get_llm():
-
-    global _llm_instance
-
-    if _llm_instance is None:
-
-        if not Config.HF_API_KEY:
-            raise RuntimeError(
-                "HF_API_KEY is missing."
-            )
-
-        logger.info(
-            "Loading Hugging Face model: %s",
-            Config.HF_MODEL
-        )
-
-        endpoint = HuggingFaceEndpoint(
-            repo_id=Config.HF_MODEL,
-            huggingfacehub_api_token=Config.HF_API_KEY,
-            task="text-generation",
-            temperature=0.2,
-            max_new_tokens=1024,
-        )
-
-        _llm_instance = ChatHuggingFace(
-            llm=endpoint
-        )
-
-    return _llm_instance
-
-
-# --------------------------------------------------------
-# Context Builder
-# --------------------------------------------------------
-
-def build_context_block(retrieved_chunks: List[dict]):
-
+def build_context_block(retrieved_chunks: List[dict]) -> str:
+    """Builds numbered context block for LLM prompt."""
     parts = []
-
-    for i, chunk in enumerate(
-        retrieved_chunks,
-        start=1
-    ):
-        parts.append(
-            f"[{i}] {chunk['text']}"
-        )
-
+    for i, chunk in enumerate(retrieved_chunks, start=1):
+        parts.append(f"[{i}] {chunk['text']}")
     return "\n\n".join(parts)
 
 
-# --------------------------------------------------------
-# Question Answering
-# --------------------------------------------------------
-
 def generate_answer(
-    question,
-    history,
-    context,
-    citation_list
-):
-
-    llm = get_llm()
-
-    prompt = ChatPromptTemplate.from_messages(
-        [
-            ("system", SYSTEM_PROMPT),
-            ("human", USER_TEMPLATE)
-        ]
-    )
-
-    chain = prompt | llm
-
-    prompt_text = SYSTEM_PROMPT + USER_TEMPLATE.format(
+    question: str,
+    history: str,
+    context: str,
+    citation_list: str,
+) -> Dict[str, Any]:
+    """Generates grounded answer from the active provider."""
+    provider = get_active_provider()
+    return provider.generate_answer(
+        question=question,
         history=history,
         context=context,
         citation_list=citation_list,
-        question=question
-    )
-
-    input_tokens = count_tokens(
-        prompt_text
-    )
-
-    response = chain.invoke(
-        {
-            "history": history or "None",
-            "context": context,
-            "citation_list": citation_list,
-            "question": question,
-        }
-    )
-
-    answer = (
-        response.content
-        if hasattr(response, "content")
-        else str(response)
-    )
-
-    output_tokens = count_tokens(answer)
-
-    usage_tracker.record(
-        input_tokens,
-        output_tokens
-    )
-
-    return {
-        "answer": answer,
-        "input_tokens": input_tokens,
-        "output_tokens": output_tokens,
-    }
-
-
-# --------------------------------------------------------
-# Summary
-# --------------------------------------------------------
-
-def generate_document_summary(
-    document_text
-):
-
-    llm = get_llm()
-
-    response = llm.invoke(
-        [
-            (
-                "system",
-                "Summarize the document in 3-5 concise sentences."
-            ),
-            (
-                "human",
-                document_text[:8000]
-            )
-        ]
-    )
-
-    return (
-        response.content
-        if hasattr(response, "content")
-        else str(response)
     )
 
 
-# --------------------------------------------------------
-# Suggested Questions
-# --------------------------------------------------------
+def generate_document_summary(document_text: str) -> str:
+    """Generates concise summary of document text."""
+    provider = get_active_provider()
+    return provider.generate_summary(document_text)
 
-def generate_suggested_questions(
-    document_text,
-    n=3
-):
 
-    llm = get_llm()
+def generate_suggested_questions(document_text: str, n: int = 3) -> List[str]:
+    """Generates suggested questions from document text."""
+    provider = get_active_provider()
+    return provider.generate_suggested_questions(document_text, n=n)
 
-    response = llm.invoke(
-        [
-            (
-                "system",
-                f"Generate exactly {n} questions about the document. "
-                "Return only a numbered list."
-            ),
-            (
-                "human",
-                document_text[:6000]
-            )
-        ]
-    )
 
-    text = (
-        response.content
-        if hasattr(response, "content")
-        else str(response)
-    )
-
-    questions = []
-
-    for line in text.split("\n"):
-
-        line = line.strip()
-
-        if line:
-
-            line = re.sub(
-                r"^\d+[\.\)]\s*",
-                "",
-                line
-            )
-
-            questions.append(line)
-
-    return questions[:n]
+def get_llm():
+    """Returns underlying LLM client if available."""
+    provider = get_active_provider()
+    if hasattr(provider, "_client"):
+        return provider._client
+    return provider

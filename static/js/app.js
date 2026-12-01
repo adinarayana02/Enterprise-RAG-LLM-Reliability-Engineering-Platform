@@ -10,7 +10,9 @@
   const VIEW_TITLES = {
     dashboard: "Dashboard",
     upload: "Upload Documents",
-    chat: "Chat",
+    chat: "Chat & Real-Time Eval",
+    eval: "RAG Evaluation Engine",
+    reliability: "Reliability & Benchmarks",
     documents: "Document Library",
     usage: "Usage & Cost",
   };
@@ -26,6 +28,15 @@
 
     const titleEl = document.getElementById("viewTitle");
     if (titleEl) titleEl.textContent = VIEW_TITLES[viewName] || "Dashboard";
+
+    // Trigger views refresh
+    if (viewName === "eval" && window.EvalModule) {
+      window.EvalModule.refreshEvalStats();
+      window.EvalModule.refreshRecentEvaluations();
+    }
+    if (viewName === "reliability" && window.ReliabilityModule) {
+      window.ReliabilityModule.refreshReliabilityStats();
+    }
 
     // Close mobile sidebar after navigating.
     document.getElementById("sidebar")?.classList.remove("open");

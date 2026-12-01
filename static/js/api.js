@@ -1,9 +1,9 @@
 /**
  * api.js
  * ------
- * Thin wrapper around fetch() for every backend endpoint. All other JS
- * modules go through this file instead of calling fetch() directly, so
- * error handling and JSON parsing stay consistent app-wide.
+ * Thin wrapper around fetch() for every backend endpoint.
+ * Provides unified API calls for RAG queries, real-time evaluation,
+ * reliability engineering metrics, and benchmark testing.
  */
 
 const Api = (() => {
@@ -24,14 +24,32 @@ const Api = (() => {
   }
 
   return {
-    uploadFiles(fileList) {
+    uploadFiles(fileList, erpDomain = null) {
       const formData = new FormData();
       for (const file of fileList) formData.append("files", file);
+      if (erpDomain) formData.append("erp_domain", erpDomain);
       return request("/api/upload", { method: "POST", body: formData });
     },
 
-    listDocuments() {
-      return request("/api/documents");
+    listDocuments(erpDomain = null) {
+      const url = erpDomain ? `/api/documents?erp_domain=${encodeURIComponent(erpDomain)}` : "/api/documents";
+      return request(url);
+    },
+
+    getErpDomains() {
+      return request("/api/erp/domains");
+    },
+
+    getUserQuota() {
+      return request("/api/documents/quota");
+    },
+
+    updateFileSettings(maxFileSizeMb) {
+      return request("/api/documents/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ max_file_size_mb: parseInt(maxFileSizeMb, 10) }),
+      });
     },
 
     deleteDocument(docId) {
@@ -42,11 +60,16 @@ const Api = (() => {
       return request("/api/documents/refresh-embeddings", { method: "POST" });
     },
 
-    askQuestion(question, sessionId, documentFilter) {
+    askQuestion(question, sessionId, documentFilter, erpDomain = null) {
       return request("/api/chat/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ question, session_id: sessionId, document_filter: documentFilter || null }),
+        body: JSON.stringify({
+          question,
+          session_id: sessionId,
+          document_filter: documentFilter || null,
+          erp_domain: erpDomain || null,
+        }),
       });
     },
 
@@ -72,6 +95,69 @@ const Api = (() => {
 
     getHealth() {
       return request("/api/health");
+    },
+
+    // --- RAG Evaluation & Benchmarking ---
+    getEvalStats() {
+      return request("/api/eval/stats");
+    },
+
+    getRecentEvaluations(limit = 20) {
+      return request(`/api/eval/recent?limit=${limit}`);
+    },
+
+    getRetrievalConfigs() {
+      return request("/api/eval/configs");
+    },
+
+    setRetrievalConfig(preset) {
+      return request("/api/eval/configs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preset }),
+      });
+    },
+
+    runBenchmark(scenario, retrievalSetting, requestCount) {
+      return request("/api/eval/benchmark/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          scenario,
+          retrieval_setting: retrievalSetting,
+          request_count: requestCount,
+          async: true,
+        }),
+      });
+    },
+
+    getBenchmarkStatus() {
+      return request("/api/eval/benchmark/status");
+    },
+
+    // --- Reliability Engineering ---
+    getReliabilityStats() {
+      return request("/api/reliability/stats");
+    },
+
+    resetCircuitBreaker() {
+      return request("/api/reliability/circuit-breaker/reset", { method: "POST" });
+    },
+
+    updateReliabilityConfig(config) {
+      return request("/api/reliability/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(config),
+      });
+    },
+
+    updateStandinConfig(config) {
+      return request("/api/reliability/standin/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(config),
+      });
     },
   };
 })();

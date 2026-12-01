@@ -15,6 +15,7 @@ from fastapi import Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
+from config import Config
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -23,8 +24,8 @@ logger = get_logger(__name__)
 _current_request: ContextVar[Optional[Request]] = ContextVar("_current_request", default=None)
 _current_session: ContextVar[Optional[dict]] = ContextVar("_current_session", default=None)
 
-# Jinja2 Templates engine instance
-templates = Jinja2Templates(directory="templates")
+# Jinja2 Templates engine instance using absolute directory path for serverless compatibility
+templates = Jinja2Templates(directory=Config.TEMPLATES_DIR)
 
 
 def custom_url_for(endpoint: str, **values) -> str:

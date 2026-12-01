@@ -251,6 +251,43 @@ class GeminiProvider(BaseLLMProvider):
                 except Exception as ex:
                     logger.warning("Alternate model %s also failed (%s)", alt_model, ex)
 
+        # 2b. Direct Gemini REST fallback (for Vercel serverless without langchain_google_genai)
+        if not answer and self.api_key:
+            try:
+                import httpx
+                rest_model = self.model_name
+                url = (
+                    f"https://generativelanguage.googleapis.com/v1beta/models/"
+                    f"{rest_model}:generateContent?key={self.api_key}"
+                )
+                body = {
+                    "systemInstruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+                    "contents": [{
+                        "role": "user",
+                        "parts": [{"text": USER_TEMPLATE.format(
+                            history=history or "None",
+                            context=context,
+                            citation_list=citation_list,
+                            question=question,
+                        )}],
+                    }],
+                    "generationConfig": {
+                        "temperature": 0.2,
+                        "maxOutputTokens": max_tokens or 320,
+                    },
+                }
+                with httpx.Client(timeout=15.0) as client:
+                    resp = client.post(url, json=body)
+                    if resp.status_code == 200:
+                        candidates = resp.json().get("candidates", [])
+                        if candidates:
+                            parts = candidates[0].get("content", {}).get("parts", [])
+                            answer = "".join(p.get("text", "") for p in parts if isinstance(p, dict))
+                            if answer:
+                                active_model_used = f"{rest_model}-rest"
+            except Exception as ex:
+                logger.warning("Direct Gemini REST fallback failed: %s", ex)
+
         # 3. Graceful Simulation Failover if all upstream Gemini requests fail/exhaust quota
         if not answer:
             logger.info("All Gemini models exhausted/failed. Gracefully engaging Stand-in simulation.")

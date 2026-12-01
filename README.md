@@ -303,8 +303,16 @@ venv\Scripts\activate
 
 ### 3. Install Dependencies
 
+**Vercel / Serverless & Core Mode (Zero-Torch, <90 MB bundle):**
+
 ```bash
 pip install -r requirements.txt
+```
+
+**Full Local ML Mode (ChromaDB + SentenceTransformers + LangChain):**
+
+```bash
+pip install -r requirements-local.txt
 ```
 
 ### 4. Configure Environment Variables
@@ -339,6 +347,22 @@ python -m unittest discover tests/
 # Or run with pytest:
 pytest tests/ -v
 ```
+
+### 7. Deploy to Vercel (Serverless FastAPI)
+
+The repository is pre-configured for **Vercel Serverless Deployment** with [`vercel.json`](vercel.json), [`api/index.py`](api/index.py), [`.vercelignore`](.vercelignore), and lean [`requirements.txt`](requirements.txt) (<250 MB lambda limit):
+
+- Automatic `/tmp/the_relay` writable path routing for SQLite, uploads, vector store fallback, and CSV telemetry.
+- Automatic lightweight embeddings (`GOOGLE_API_KEY` Gemini Embeddings REST / deterministic L2 feature-hashing) + direct Gemini REST fallback when `torch`/`chromadb` are omitted.
+- Optional external PostgreSQL persistence (`DATABASE_URL=postgresql://...` from Vercel Postgres / Neon / Supabase).
+
+**Deploy steps:**
+1. Import `adinarayana02/Enterprise-RAG-LLM-Reliability-Engineering-Platform` in the [Vercel Dashboard](https://vercel.com/new) (or run `npx vercel --prod`).
+2. Add Environment Variables in Vercel Project Settings:
+   - `GOOGLE_API_KEY`: Your Gemini API key
+   - `SECRET_KEY`: Random session secret string
+   - `DATABASE_URL` *(optional)*: External PostgreSQL connection URI for persistent storage across serverless cold starts
+3. Click **Deploy** — Vercel builds `api/index.py` and routes all traffic seamlessly.
 
 ---
 

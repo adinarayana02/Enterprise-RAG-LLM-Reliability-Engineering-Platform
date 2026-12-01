@@ -1,0 +1,22 @@
+# Exclude heavy local environments, tests, sample binaries, and runtime caches from Vercel Lambda bundle
+venv/
+env/
+ENV/
+.git/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.env
+database/*.db*
+database/chroma_db/
+database/documents_registry.json
+documents/
+reports/
+results.csv
+tests/
+diagram and screenshots/
+TrioNYX_AI_HR_Document_Suite/
+DEMO_VIDEO.md
+installation_guide.md
+requirements-local.txt

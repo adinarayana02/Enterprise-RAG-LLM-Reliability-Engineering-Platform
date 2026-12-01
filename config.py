@@ -30,14 +30,21 @@ except ImportError:
             pass
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+IS_SERVERLESS = bool(os.getenv("VERCEL") or os.getenv("VERCEL_ENV") or os.getenv("AWS_LAMBDA_FUNCTION_NAME"))
+RUNTIME_BASE = "/tmp/the_relay" if IS_SERVERLESS else BASE_DIR
 
 
 class Config:
     """Application-wide configuration values."""
 
-    # --- Flask ---
+    BASE_DIR: str = BASE_DIR
+    IS_SERVERLESS: bool = IS_SERVERLESS
+    STATIC_DIR: str = os.path.join(BASE_DIR, "static")
+    TEMPLATES_DIR: str = os.path.join(BASE_DIR, "templates")
+
+    # --- App / Session ---
     SECRET_KEY: str = os.getenv("SECRET_KEY", "relay-dev-secret-key-2026")
-    DEBUG: bool = os.getenv("FLASK_DEBUG", "True").lower() == "true"
+    DEBUG: bool = False if IS_SERVERLESS else (os.getenv("FLASK_DEBUG", "True").lower() == "true")
     MAX_CONTENT_LENGTH: int = int(os.getenv("MAX_CONTENT_LENGTH_MB", "25")) * 1024 * 1024
 
     # --- LLM Providers & Keys ---
@@ -62,11 +69,11 @@ class Config:
     EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "sentence-transformers/all-MiniLM-L6-v2")
 
     # --- Storage & Persistence ---
-    DATABASE_DIR: str = os.path.join(BASE_DIR, "database")
-    UPLOAD_FOLDER: str = os.path.join(BASE_DIR, os.getenv("UPLOAD_FOLDER", "documents/uploaded_files"))
-    CHROMA_PERSIST_DIR: str = os.path.join(BASE_DIR, os.getenv("CHROMA_PERSIST_DIR", "database/chroma_db"))
+    DATABASE_DIR: str = os.path.join(RUNTIME_BASE, "database")
+    UPLOAD_FOLDER: str = os.path.join(RUNTIME_BASE, os.getenv("UPLOAD_FOLDER", "documents/uploaded_files"))
+    CHROMA_PERSIST_DIR: str = os.path.join(RUNTIME_BASE, os.getenv("CHROMA_PERSIST_DIR", "database/chroma_db"))
     COLLECTION_NAME: str = os.getenv("COLLECTION_NAME", "enterprise_rag_docs")
-    RESULTS_CSV_PATH: str = os.path.join(BASE_DIR, os.getenv("RESULTS_CSV_PATH", "results.csv"))
+    RESULTS_CSV_PATH: str = os.path.join(RUNTIME_BASE, os.getenv("RESULTS_CSV_PATH", "results.csv"))
 
     # --- RAG Retrieval Presets (per README specification) ---
     RETRIEVAL_CONFIGS: Dict[str, Dict[str, Any]] = {
@@ -123,6 +130,7 @@ class Config:
     @staticmethod
     def ensure_directories() -> None:
         """Create required runtime directories and data files if missing."""
+        os.makedirs(Config.DATABASE_DIR, exist_ok=True)
         os.makedirs(Config.UPLOAD_FOLDER, exist_ok=True)
         os.makedirs(Config.CHROMA_PERSIST_DIR, exist_ok=True)
         # Ensure results.csv exists with proper header if not already present

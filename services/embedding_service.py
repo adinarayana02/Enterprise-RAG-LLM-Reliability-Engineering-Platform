@@ -1,11 +1,15 @@
 """
 services/embedding_service.py
 --------------------------------
-Wrapper around the sentence-transformers embedding model.
-Supports both langchain-huggingface and direct sentence-transformers.
+Wrapper around sentence-transformers embeddings for local/dedicated hosts,
+with automatic lightweight serverless fallback (Gemini Embeddings API + pure-Python
+L2 feature-hashing) for Vercel deployment under the 250 MB bundle limit.
 """
 
+import hashlib
+import math
 import os
+import re
 from typing import List
 
 # Ensure offline loading from local cache to prevent network retry timeouts
@@ -35,13 +39,72 @@ def _find_local_model_path(model_name: str) -> str:
     return model_name
 
 
+class _LightweightServerlessEmbeddings:
+    """
+    Zero-torch serverless embedder for Vercel / Lambda:
+      1. Uses Google Gemini Embeddings REST API if GOOGLE_API_KEY is configured.
+      2. Falls back cleanly to a deterministic 384-dim L2-normalized feature-hashing
+         vector (word unigrams + character trigrams) with zero ML binary dependencies.
+    """
+
+    DIM = 384
+
+    def _hash_embed(self, text: str) -> List[float]:
+        vec = [0.0] * self.DIM
+        cleaned = (text or "").lower().strip()
+        tokens = re.findall(r"\b[a-z0-9]{2,}\b", cleaned)
+        features = list(tokens)
+        for tok in tokens:
+            if len(tok) >= 4:
+                for i in range(len(tok) - 2):
+                    features.append(tok[i : i + 3])
+
+        for feat in features:
+            digest = hashlib.blake2b(feat.encode("utf-8"), digest_size=8).digest()
+            idx = int.from_bytes(digest[:4], "little") % self.DIM
+            sign = 1.0 if (digest[4] & 1) == 0 else -1.0
+            weight = 1.5 if len(feat) > 3 else 0.75
+            vec[idx] += sign * weight
+
+        norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+        return [v / norm for v in vec]
+
+    def _gemini_embed(self, text: str) -> List[float]:
+        if not Config.GOOGLE_API_KEY or os.getenv("DISABLE_REMOTE_EMBEDDINGS") == "1":
+            return []
+        try:
+            import httpx
+            url = (
+                "https://generativelanguage.googleapis.com/v1beta/models/"
+                f"text-embedding-004:embedContent?key={Config.GOOGLE_API_KEY}"
+            )
+            payload = {"content": {"parts": [{"text": text[:4000]}]}}
+            with httpx.Client(timeout=4.0) as client:
+                resp = client.post(url, json=payload)
+                if resp.status_code == 200:
+                    values = resp.json().get("embedding", {}).get("values")
+                    if isinstance(values, list) and values:
+                        norm = math.sqrt(sum(v * v for v in values)) or 1.0
+                        return [float(v) / norm for v in values]
+        except Exception:
+            pass
+        return []
+
+    def embed_query(self, text: str) -> List[float]:
+        remote = self._gemini_embed(text) if Config.IS_SERVERLESS else []
+        return remote or self._hash_embed(text)
+
+    def embed_documents(self, texts: List[str]) -> List[List[float]]:
+        return [self.embed_query(t) for t in texts]
+
+
 class _DirectSentenceTransformerWrapper:
     """Wrapper matching the LangChain embeddings interface using sentence-transformers directly."""
+
     def __init__(self, model_name: str):
         from sentence_transformers import SentenceTransformer
         path_or_name = _find_local_model_path(model_name)
         try:
-            # Prefer direct local directory if available for instant offline loading
             self.model = SentenceTransformer(path_or_name, local_files_only=True)
         except Exception:
             self.model = SentenceTransformer(path_or_name)
@@ -56,20 +119,31 @@ class _DirectSentenceTransformerWrapper:
 
 
 def get_embedding_function():
-    """Lazily instantiate and cache the embedding model."""
+    """Lazily instantiate and cache the active embedding provider."""
     global _embeddings_instance
-    if _embeddings_instance is None:
-        logger.info("Loading embedding model: %s", Config.EMBEDDING_MODEL)
+    if _embeddings_instance is not None:
+        return _embeddings_instance
+
+    if Config.IS_SERVERLESS or os.getenv("USE_LIGHTWEIGHT_EMBEDDINGS", "").lower() == "true":
+        logger.info("Using Lightweight Serverless Embeddings (Vercel / zero-torch mode).")
+        _embeddings_instance = _LightweightServerlessEmbeddings()
+        return _embeddings_instance
+
+    logger.info("Loading embedding model: %s", Config.EMBEDDING_MODEL)
+    try:
+        _embeddings_instance = _DirectSentenceTransformerWrapper(Config.EMBEDDING_MODEL)
+    except Exception as e:
+        logger.warning("Direct SentenceTransformer unavailable (%s); trying HuggingFaceEmbeddings.", e)
         try:
-            _embeddings_instance = _DirectSentenceTransformerWrapper(Config.EMBEDDING_MODEL)
-        except Exception as e:
-            logger.warning("Direct SentenceTransformer failed, falling back to HuggingFaceEmbeddings: %s", e)
             from langchain_huggingface import HuggingFaceEmbeddings
             _embeddings_instance = HuggingFaceEmbeddings(
                 model_name=Config.EMBEDDING_MODEL,
                 model_kwargs={"local_files_only": True},
                 encode_kwargs={"normalize_embeddings": True},
             )
+        except Exception as e2:
+            logger.warning("Falling back to Lightweight Serverless Embeddings (%s).", e2)
+            _embeddings_instance = _LightweightServerlessEmbeddings()
     return _embeddings_instance
 
 

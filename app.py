@@ -87,8 +87,9 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logger.warning("Could not complete full background pre-warming: %s", e)
 
-    warmup_thread = threading.Thread(target=_async_warmup, daemon=True, name="WarmupThread")
-    warmup_thread.start()
+    if not Config.IS_SERVERLESS:
+        warmup_thread = threading.Thread(target=_async_warmup, daemon=True, name="WarmupThread")
+        warmup_thread.start()
 
     yield
 
@@ -108,8 +109,8 @@ def create_app() -> FastAPI:
         "MAX_CONTENT_LENGTH": Config.MAX_CONTENT_LENGTH,
     }
 
-    # Mount static assets
-    app.mount("/static", StaticFiles(directory="static"), name="static")
+    # Mount static assets using absolute directory path for Vercel serverless compatibility
+    app.mount("/static", StaticFiles(directory=Config.STATIC_DIR), name="static")
 
     # Add Middleware in proper onion order:
     # Outer: SessionMiddleware (populates request.session)

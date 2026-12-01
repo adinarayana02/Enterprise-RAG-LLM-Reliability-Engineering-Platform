@@ -20,30 +20,37 @@ from utils.logger import get_logger
 
 logger = get_logger(__name__)
 
-# Resolve SQLite database file path
+# Resolve external DATABASE_URL (Postgres / Neon / Supabase on Vercel) or local/tmp SQLite
 Config.ensure_directories()
-_DB_PATH = os.path.join(Config.DATABASE_DIR, "enterprise_rag.db")
-_DB_URL = f"sqlite:///{_DB_PATH}"
+_ENV_DB_URL = (os.getenv("DATABASE_URL") or "").strip()
+if _ENV_DB_URL:
+    if _ENV_DB_URL.startswith("postgres://"):
+        _ENV_DB_URL = "postgresql://" + _ENV_DB_URL[len("postgres://"):]
+    _DB_URL = _ENV_DB_URL
+else:
+    _DB_PATH = os.path.join(Config.DATABASE_DIR, "enterprise_rag.db")
+    _DB_URL = f"sqlite:///{_DB_PATH}"
 
-# Thread-safe SQLite engine with WAL journaling for high-concurrency production performance
+_IS_SQLITE = _DB_URL.startswith("sqlite:")
+
 engine = create_engine(
     _DB_URL,
-    connect_args={"check_same_thread": False},
+    connect_args={"check_same_thread": False} if _IS_SQLITE else {},
     pool_pre_ping=True,
     echo=False,
 )
 
-
-@event.listens_for(engine, "connect")
-def set_sqlite_pragma(dbapi_connection, connection_record):
-    try:
-        cursor = dbapi_connection.cursor()
-        cursor.execute("PRAGMA journal_mode=WAL")
-        cursor.execute("PRAGMA synchronous=NORMAL")
-        cursor.execute("PRAGMA busy_timeout=5000")
-        cursor.close()
-    except Exception as e:
-        logger.debug("Failed to set SQLite WAL pragma: %s", e)
+if _IS_SQLITE:
+    @event.listens_for(engine, "connect")
+    def set_sqlite_pragma(dbapi_connection, connection_record):
+        try:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA synchronous=NORMAL")
+            cursor.execute("PRAGMA busy_timeout=5000")
+            cursor.close()
+        except Exception as e:
+            logger.debug("Failed to set SQLite WAL pragma: %s", e)
 
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)

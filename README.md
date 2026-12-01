@@ -350,7 +350,7 @@ pytest tests/ -v
 
 ### 7. Deploy to Vercel (Serverless FastAPI)
 
-The repository is pre-configured for **Vercel Serverless Deployment** with [`vercel.json`](vercel.json), [`api/index.py`](api/index.py), [`.vercelignore`](.vercelignore), and lean [`requirements.txt`](requirements.txt) (<250 MB lambda limit):
+The repository is pre-configured for **Vercel Serverless Deployment** (`framework: "fastapi"`) with [`app.py`](app.py), [`vercel.json`](vercel.json), [`.vercelignore`](.vercelignore), and lean [`requirements.txt`](requirements.txt) (<250 MB lambda limit):
 
 - Automatic `/tmp/the_relay` writable path routing for SQLite, uploads, vector store fallback, and CSV telemetry.
 - Automatic lightweight embeddings (`GOOGLE_API_KEY` Gemini Embeddings REST / deterministic L2 feature-hashing) + direct Gemini REST fallback when `torch`/`chromadb` are omitted.
@@ -362,7 +362,7 @@ The repository is pre-configured for **Vercel Serverless Deployment** with [`ver
    - `GOOGLE_API_KEY`: Your Gemini API key
    - `SECRET_KEY`: Random session secret string
    - `DATABASE_URL` *(optional)*: External PostgreSQL connection URI for persistent storage across serverless cold starts
-3. Click **Deploy** — Vercel builds `api/index.py` and routes all traffic seamlessly.
+3. Click **Deploy** — Vercel builds `app.py` natively with FastAPI and routes all paths & `/static` assets automatically.
 
 ---
 

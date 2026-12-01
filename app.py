@@ -41,6 +41,7 @@ from routes.chat import chat_router
 from routes.api import api_router
 from routes.eval import eval_router
 from routes.reliability import reliability_router
+from routes.agent import agent_router
 
 logger = get_logger(__name__)
 
@@ -134,6 +135,7 @@ def create_app() -> FastAPI:
     app.include_router(api_router)
     app.include_router(eval_router)
     app.include_router(reliability_router)
+    app.include_router(agent_router)
 
     # Global Exception Handlers
     @app.exception_handler(404)

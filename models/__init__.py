@@ -7,6 +7,13 @@ from models.chat import ChatMessage, ChatSession, Citation
 from models.user import User
 from models.evaluation import EvaluationResult, ClaimVerification, CitationVerification
 from models.reliability import CircuitState, ErrorType, ReliabilityTelemetry
+from models.agent import (
+    GuardrailDecision,
+    GuardrailPipelineReport,
+    AgentStep,
+    AgentEvalResult,
+    RedTeamCaseResult,
+)
 
 __all__ = [
     "Document",
@@ -21,4 +28,9 @@ __all__ = [
     "CircuitState",
     "ErrorType",
     "ReliabilityTelemetry",
+    "GuardrailDecision",
+    "GuardrailPipelineReport",
+    "AgentStep",
+    "AgentEvalResult",
+    "RedTeamCaseResult",
 ]

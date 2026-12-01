@@ -142,6 +142,9 @@ const ChatModule = (() => {
         <span class="pill-erp ${badgeClass}">${icon} ${domainLabel} RAG</span>
         <span class="pill pill-success" style="font-size:10px;">🔒 Tenant Isolated</span>
         ${erpMeta.pii_redacted ? '<span class="pill pill-accent" style="font-size:10px;">🛡️ PII Guard Active</span>' : ''}
+        ${erpMeta.confidence ? `<span class="pill pill-muted" style="font-size:10px;">🎯 Confidence: ${erpMeta.confidence.band} (${(erpMeta.confidence.score * 100).toFixed(0)}%)</span>` : ''}
+        ${erpMeta.cache_hit ? '<span class="pill pill-accent" style="font-size:10px;">⚡ Semantic Cache</span>' : ''}
+        ${erpMeta.guardAction ? `<span class="pill ${erpMeta.guardAction === 'BLOCK' ? 'pill-danger' : 'pill-success'}" style="font-size:10px;">🛡️ Guard: ${erpMeta.guardAction}</span>` : ''}
       `;
       bubble.appendChild(metaHeader);
     }
@@ -200,8 +203,10 @@ const ChatModule = (() => {
     const container = document.getElementById("chatMessages");
     const filterSelect = document.getElementById("documentFilter");
     const erpSelect = document.getElementById("chatErpDomain");
+    const agentModeToggle = document.getElementById("chatAgentMode");
     const documentFilter = filterSelect ? filterSelect.value : "";
     const erpDomain = overrideDomain !== null ? overrideDomain : (erpSelect ? erpSelect.value : "");
+    const agentMode = agentModeToggle ? agentModeToggle.checked : false;
 
     renderMessage(container, "user", question);
     renderTyping(container);
@@ -210,15 +215,44 @@ const ChatModule = (() => {
     if (sendBtn) sendBtn.disabled = true;
 
     try {
-      const res = await Api.askQuestion(question, getSessionId(), documentFilter, erpDomain);
+      const res = await Api.askQuestion(question, getSessionId(), documentFilter, erpDomain, agentMode);
       removeTyping();
-      const { answer, citations, retrieved_chunks, evaluation, erp_domain, security } = res.data;
+      const {
+        answer,
+        citations,
+        retrieved_chunks,
+        evaluation,
+        erp_domain,
+        security,
+        trajectory,
+        retrieval_confidence,
+        cache_hit,
+        guardrails,
+      } = res.data;
+
+      const guardObj = guardrails || security?.guardrails;
+      const piiCount = guardObj ? guardObj.pii_redacted_count : (security?.pii_redacted_count || 0);
       const erpMeta = erp_domain ? {
         domain: erp_domain,
-        pii_redacted: (security?.pii_redacted_count || 0) > 0,
+        pii_redacted: piiCount > 0,
+        confidence: retrieval_confidence || null,
+        cache_hit: Boolean(cache_hit),
+        guardAction: guardObj ? guardObj.overall_action : null,
       } : null;
 
       const row = renderMessage(container, "assistant", answer, citations, evaluation, erpMeta);
+
+      if (trajectory && trajectory.length) {
+        const trajBox = document.createElement("details");
+        trajBox.style.cssText = "margin-top:8px; font-size:11px; border:1px solid var(--color-border); border-radius:6px; padding:6px 10px; background:var(--color-surface-alt);";
+        trajBox.innerHTML = `
+          <summary style="cursor:pointer; font-weight:700; color:var(--color-primary);">🤖 Agent Trajectory (${trajectory.length} steps)</summary>
+          <div style="margin-top:6px; display:flex; flex-direction:column; gap:4px;">
+            ${trajectory.map(s => `<div><strong>[${s.step_index}. ${s.phase.toUpperCase()}]</strong> ${s.tool_name ? `<code>${s.tool_name}</code> &middot; ` : ''}${s.observation || s.thought}</div>`).join('')}
+          </div>
+        `;
+        row.querySelector(".msg-bubble").appendChild(trajBox);
+      }
 
       if (retrieved_chunks && retrieved_chunks.length) {
         const chunksBox = document.createElement("div");

@@ -11,6 +11,8 @@
     dashboard: "Dashboard",
     upload: "Upload Documents",
     chat: "Chat & Real-Time Eval",
+    agent: "Agent Studio & Evals",
+    guardrails: "AI Guardrails Center",
     eval: "RAG Evaluation Engine",
     reliability: "Reliability & Benchmarks",
     documents: "Document Library",
@@ -36,6 +38,12 @@
     }
     if (viewName === "reliability" && window.ReliabilityModule) {
       window.ReliabilityModule.refreshReliabilityStats();
+    }
+    if (viewName === "agent" && window.AgentModule) {
+      window.AgentModule.refresh();
+    }
+    if (viewName === "guardrails" && window.GuardrailsModule) {
+      window.GuardrailsModule.refresh();
     }
 
     // Close mobile sidebar after navigating.

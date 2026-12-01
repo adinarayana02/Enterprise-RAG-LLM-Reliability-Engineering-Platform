@@ -42,6 +42,7 @@ async def ask(request: Request):
     session_id = _scoped_session_id(payload.get("session_id"))
     document_filter = payload.get("document_filter") or None
     erp_domain = payload.get("erp_domain") or None
+    agent_mode = bool(payload.get("agent_mode", False))
 
     username = request.session.get("username", "demo")
     role = request.session.get("role", "user")
@@ -51,6 +52,18 @@ async def ask(request: Request):
         return JSONResponse(error_response("Question cannot be empty.", "EMPTY_QUESTION"), status_code=400)
 
     try:
+        if agent_mode:
+            from services.agent_service import agent_orchestrator
+            result = agent_orchestrator.run(
+                question=question,
+                session_id=session_id,
+                username=username,
+                user_role=role,
+                document_filter=document_filter,
+                erp_domain=erp_domain,
+            )
+            return success_response(data=result)
+
         result = answer_question(
             question,
             session_id,

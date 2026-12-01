@@ -354,7 +354,21 @@ pytest tests/ -v
 | `/api/documents` | `GET` | List tenant-isolated documents with optional `?erp_domain=` filter |
 | `/api/documents/quota` | `GET` | Check personal storage quota & per-file upload limits |
 | `/api/documents/settings` | `POST` | Update per-user max upload size limit (10–100 MB) |
-| `/api/chat/ask` | `POST` | Multi-tenant ERP RAG query with prompt injection defense, PII redaction, and live evaluation |
+| `/api/chat/ask` | `POST` | Multi-tenant ERP RAG or Agentic RAG query (`agent_mode`) with guardrails & evaluation |
+
+### Agentic GenAI, Multi-Layer Guardrails & Agent Evals Endpoints
+
+| Endpoint | Method | Description |
+|---|---|---|
+| `/api/agent/run` | `POST` | Execute multi-step Plan -> Rewrite -> Tool -> Observe -> Reflect Agent turn |
+| `/api/agent/stream` | `POST` | Server-Sent Events (SSE) stream of reasoning trajectory & final evaluation |
+| `/api/agent/tools` | `GET` | List registered RBAC-protected Enterprise Tools (`financial_calculator`, `erp_knowledge_search`, etc.) |
+| `/api/agent/cache/clear` | `POST` | Clear tenant-scoped Semantic Response Cache |
+| `/api/guardrails/status` | `GET` | Live Guardrails policy settings, counters & recent violation audit stream |
+| `/api/guardrails/config` | `POST` | Toggle Input, Context, Tool & Output Guardrail layers at runtime |
+| `/api/guardrails/check` | `POST` | Interactive Guardrails Sandbox Inspector for input/output moderation |
+| `/api/agent/evals/summary` | `GET` | Aggregated Agent Eval KPIs (Tool F1, Task Completion, Pass Rate, Cache Hit Rate) |
+| `/api/agent/evals/run` | `POST` | Execute `golden_agent`, `red_team` (8 adversarial vectors), or `full` suite |
 
 ### Evaluation & Benchmarking Endpoints
 
@@ -424,9 +438,11 @@ pytest tests/ -v
   - Raw per-request measurements automatically exported to `results.csv`.
   - Latency percentiles (p50, p95, p99), success rate %, average retries, tokens per answer, and estimated cost per 1,000 answers.
 - **Interactive UI Views:**
+  - **Agent Studio & Evals Workspace:** Multi-step Agent Reasoning Trajectory viewer, RBAC Tool Registry, Golden Agent Benchmark Runner & 8-Vector Red-Team Suite.
+  - **AI Guardrails Center:** 6-layer interactive policy controls (Injection/Base64 Shield, PII DLP, Toxicity/Harm, Topic Scope Rails, Tool AST RBAC, Hallucination Gate) & Sandbox Tester.
   - Dedicated RAG Evaluation Dashboard with real-time scorecards, quality distribution, and audit log.
   - Dedicated Reliability & Load Testing Dashboard with live circuit breaker controls, stand-in simulator tunables, and benchmark runner.
-  - Live per-message evaluation badge in Document Chat with expandable claim-by-claim grounding inspection.
+  - Live per-message evaluation badge in Document Chat with expandable claim-by-claim grounding inspection and Agent Trajectory drawer.
 
 ---
 

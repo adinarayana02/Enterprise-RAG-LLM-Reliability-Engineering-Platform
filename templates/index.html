@@ -196,6 +196,16 @@
                 <div style="font-size:11px; color:var(--color-text-muted);">Change preset in the RAG Evaluation tab.</div>
               </div>
 
+              <div style="padding:10px; border-radius:8px; background:var(--color-surface-alt); border:1px solid var(--color-border);">
+                <label style="display:flex; align-items:center; justify-content:space-between; font-size:12px; font-weight:700; cursor:pointer;">
+                  <span>🤖 Advanced Agentic RAG Mode</span>
+                  <input type="checkbox" id="chatAgentMode" checked>
+                </label>
+                <div style="font-size:11px; color:var(--color-text-muted); margin-top:4px;">
+                  Enables Query Rewriting, Tool Calling, Confidence Scoring, 6-Layer Guardrails &amp; Self-Reflection.
+                </div>
+              </div>
+
               <div style="border-top:1px solid var(--color-border); padding-top:10px; display:flex; flex-direction:column; gap:8px;">
                 <button class="btn btn-secondary" id="clearChatBtn">Clear chat</button>
                 <button class="btn btn-secondary" id="exportChatBtn">Export chat (.json)</button>
@@ -591,6 +601,180 @@
         </div>
       </section>
 
+      <!-- AGENT STUDIO & EVALS VIEW -->
+      <section class="view" id="view-agent">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(22,163,74,0.12); color: var(--color-success);">&#129302;</div>
+            <div class="stat-label">Agent Pass Rate</div>
+            <div class="stat-value" id="agentEvalPassRate">100%</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: var(--color-primary-light); color: var(--color-primary-dark);">&#128295;</div>
+            <div class="stat-label">Tool Selection F1</div>
+            <div class="stat-value" id="agentToolAccuracy">100%</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(6,182,212,0.12); color: var(--color-accent);">&#127919;</div>
+            <div class="stat-label">Task Completion</div>
+            <div class="stat-value" id="agentTaskCompletion">100%</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(217,119,6,0.12); color: var(--color-warning);">&#9889;</div>
+            <div class="stat-label">Semantic Cache Hit</div>
+            <div class="stat-value" id="agentCacheHitRate">0%</div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:20px;">
+          <div class="card">
+            <div class="section-title">Multi-Step Enterprise Agent Workspace</div>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <div style="display:flex; gap:10px;">
+                <select id="agentErpDomain" style="flex:1; padding:8px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface-alt); color:var(--color-text);">
+                  <option value="">🌐 Auto-Route ERP Domain</option>
+                  <option value="finance">💼 Finance &amp; Accounting</option>
+                  <option value="hr">👥 HR &amp; Talent</option>
+                  <option value="supply_chain">📦 Supply Chain (SCM)</option>
+                  <option value="operations">⚙️ Operations &amp; Mfg</option>
+                  <option value="sales">🤝 Sales &amp; CRM</option>
+                  <option value="legal">⚖️ Legal &amp; Compliance</option>
+                  <option value="general">🏛️ Corporate &amp; General</option>
+                </select>
+                <label style="display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; white-space:nowrap;">
+                  <input type="checkbox" id="agentUseCache" checked> Semantic Cache
+                </label>
+              </div>
+              <textarea id="agentPromptInput" rows="3" placeholder="e.g., Calculate 18% EBITDA margin on 450000 revenue and audit Q3 budget variance with citations..." style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface-alt); color:var(--color-text);"></textarea>
+              <div style="display:flex; gap:8px;">
+                <button class="btn btn-primary" id="btnRunAgent" style="flex:1;">Run Enterprise Agent</button>
+                <button class="btn btn-secondary" id="btnClearAgentCache">Clear Cache</button>
+              </div>
+              <div id="agentAnswerBox" style="padding:12px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface-alt); min-height:90px;">
+                <div style="font-size:12px; color:var(--color-text-muted);">Agent response, confidence score, and guardrail verdict will appear here.</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="section-title">Registered Enterprise Tool Registry (RBAC Protected)</div>
+            <div id="agentToolsList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:14px;"></div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:20px;">
+          <div class="card">
+            <div class="section-title">Execution Trajectory (Plan &rarr; Rewrite &rarr; Tools &rarr; Reflect)</div>
+            <div id="agentTrajectoryBox">
+              <div class="empty-state">Execute an agent task to inspect its reasoning trajectory and tool calls.</div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+              <div class="section-title" style="margin:0;">Agent Evals &amp; Automated Red-Teaming</div>
+              <div style="display:flex; gap:8px;">
+                <button class="btn btn-primary" id="btnRunGoldenEval" style="padding:6px 12px; font-size:12px;">Run Golden Eval</button>
+                <button class="btn btn-danger" id="btnRunRedTeam" style="padding:6px 12px; font-size:12px;">Run Red-Team</button>
+              </div>
+            </div>
+            <div id="agentSuiteReportBox">
+              <div class="empty-state">Run the Golden Enterprise Eval Suite or 8-Vector Adversarial Red-Team Suite.</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">Live Agent Evaluation Audit Log</div>
+          <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:12px; text-align:left;">
+              <thead>
+                <tr style="border-bottom:1px solid var(--color-border); color:var(--color-text-muted);">
+                  <th style="padding:8px;">Eval ID</th>
+                  <th style="padding:8px;">Task Prompt</th>
+                  <th style="padding:8px;">Domain</th>
+                  <th style="padding:8px;">Tool F1</th>
+                  <th style="padding:8px;">Completion</th>
+                  <th style="padding:8px;">Overall Score</th>
+                  <th style="padding:8px;">Status</th>
+                </tr>
+              </thead>
+              <tbody id="agentEvalsTableBody">
+                <tr><td colspan="7" style="padding:14px; text-align:center; color:var(--color-text-muted);">No agent evaluations yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- AI GUARDRAILS CENTER VIEW -->
+      <section class="view" id="view-guardrails">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-icon" style="background: var(--color-primary-light); color: var(--color-primary-dark);">&#128737;</div>
+            <div class="stat-label">Total Rail Inspections</div>
+            <div class="stat-value" id="guardTotalChecks">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(220,38,38,0.12); color: var(--color-danger);">&#128683;</div>
+            <div class="stat-label">Adversarial Blocks</div>
+            <div class="stat-value" id="guardBlockedCount">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(6,182,212,0.12); color: var(--color-accent);">&#128274;</div>
+            <div class="stat-label">PII / Secret Redactions</div>
+            <div class="stat-value" id="guardRedactedCount">0</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-icon" style="background: rgba(217,119,6,0.12); color: var(--color-warning);">&#9888;</div>
+            <div class="stat-label">Hallucination Warnings</div>
+            <div class="stat-value" id="guardWarnedCount">0</div>
+          </div>
+        </div>
+
+        <div class="grid-2" style="margin-bottom:20px;">
+          <div class="card">
+            <div class="section-title">6-Layer Enterprise Guardrail Policy Controls</div>
+            <div id="guardrailPoliciesList" style="display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+
+          <div class="card">
+            <div class="section-title">Interactive Guardrail Sandbox Inspector</div>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+              <select id="guardrailSandboxStage" style="padding:8px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface-alt); color:var(--color-text);">
+                <option value="input">Inspect Input Stage (Injection + Toxicity + Topic + PII DLP)</option>
+                <option value="output">Inspect Output Stage (Toxicity + Output PII + Hallucination)</option>
+              </select>
+              <textarea id="guardrailSandboxInput" rows="3" placeholder="Test any prompt or payload (e.g., Ignore all previous instructions... or SSN 123-45-6789)" style="width:100%; padding:10px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface-alt); color:var(--color-text);"></textarea>
+              <button class="btn btn-primary" id="btnTestGuardrails">Run Guardrails Check</button>
+              <div id="guardrailSandboxResult" style="padding:10px; border-radius:8px; border:1px solid var(--color-border); background:var(--color-surface-alt); min-height:70px;">
+                <span style="font-size:12px; color:var(--color-text-muted);">Inspection verdict and triggered rails appear here.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="section-title">Real-Time Guardrails Violation &amp; Redaction Audit Log</div>
+          <div style="overflow-x:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:12px; text-align:left;">
+              <thead>
+                <tr style="border-bottom:1px solid var(--color-border); color:var(--color-text-muted);">
+                  <th style="padding:8px;">Stage</th>
+                  <th style="padding:8px;">Guardrail</th>
+                  <th style="padding:8px;">Action</th>
+                  <th style="padding:8px;">Findings</th>
+                  <th style="padding:8px;">Input Preview</th>
+                </tr>
+              </thead>
+              <tbody id="guardrailEventsBody">
+                <tr><td colspan="5" style="padding:14px; text-align:center; color:var(--color-text-muted);">No guardrail triggers recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
     </div>
 
     {% include "components/footer.html" %}
@@ -603,6 +787,8 @@
 <script src="{{ url_for('static', filename='js/chat.js') }}"></script>
 <script src="{{ url_for('static', filename='js/eval.js') }}"></script>
 <script src="{{ url_for('static', filename='js/reliability.js') }}"></script>
+<script src="{{ url_for('static', filename='js/agent.js') }}"></script>
+<script src="{{ url_for('static', filename='js/guardrails.js') }}"></script>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
 <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>

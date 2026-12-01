@@ -11,6 +11,7 @@ from routes.chat import chat_router, chat_bp
 from routes.api import api_router, api_bp
 from routes.eval import eval_router, eval_bp
 from routes.reliability import reliability_router, reliability_bp
+from routes.agent import agent_router
 
 __all__ = [
     "auth_router",
@@ -29,4 +30,5 @@ __all__ = [
     "eval_bp",
     "reliability_router",
     "reliability_bp",
+    "agent_router",
 ]

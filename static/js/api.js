@@ -60,7 +60,7 @@ const Api = (() => {
       return request("/api/documents/refresh-embeddings", { method: "POST" });
     },
 
-    askQuestion(question, sessionId, documentFilter, erpDomain = null) {
+    askQuestion(question, sessionId, documentFilter, erpDomain = null, agentMode = false) {
       return request("/api/chat/ask", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -69,6 +69,7 @@ const Api = (() => {
           session_id: sessionId,
           document_filter: documentFilter || null,
           erp_domain: erpDomain || null,
+          agent_mode: Boolean(agentMode),
         }),
       });
     },
@@ -157,6 +158,60 @@ const Api = (() => {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(config),
+      });
+    },
+
+    // --- Agentic GenAI, Guardrails & Agent Evals ---
+    getAgentTools() {
+      return request("/api/agent/tools");
+    },
+
+    runAgent(question, sessionId, erpDomain = null, useCache = true) {
+      return request("/api/agent/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          question,
+          session_id: sessionId,
+          erp_domain: erpDomain || null,
+          use_cache: useCache,
+        }),
+      });
+    },
+
+    clearAgentCache() {
+      return request("/api/agent/cache/clear", { method: "POST" });
+    },
+
+    getGuardrailsStatus() {
+      return request("/api/guardrails/status");
+    },
+
+    updateGuardrailsConfig(config) {
+      return request("/api/guardrails/config", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(config),
+      });
+    },
+
+    checkGuardrailsSandbox(text, stage = "input") {
+      return request("/api/guardrails/check", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text, stage }),
+      });
+    },
+
+    getAgentEvalsSummary() {
+      return request("/api/agent/evals/summary");
+    },
+
+    runAgentEvalsSuite(suite = "full") {
+      return request("/api/agent/evals/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ suite }),
       });
     },
   };

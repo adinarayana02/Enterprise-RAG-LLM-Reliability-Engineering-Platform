@@ -28,6 +28,7 @@ from services.llm_provider import get_active_provider
 from services.reliability_service import reliability_pipeline, ReliabilityError
 from services.evaluation_service import evaluator_service
 from services.security_service import prompt_injection_detector, pii_redactor
+from services.guardrails_service import guardrails_engine
 from services.erp_service import (
     classify_document_erp_domain,
     classify_query_erp_domain,
@@ -286,10 +287,28 @@ def answer_question(
     setting_name = active_cfg.get("name", "Balanced")
     t_turn_start = time.perf_counter()
 
-    # 1. Security Inspection: Prompt Injection Defense & PII Redaction
+    # 1. Security Inspection: Multi-Layer Guardrails (Injection, Toxicity, Topic Rails, PII DLP)
     assessment = prompt_injection_detector.evaluate(question)
-    safe_question = assessment.sanitized_text if not assessment.is_safe else question
+    guarded_question, guardrail_report = guardrails_engine.check_input(question)
+    if guardrail_report.blocked:
+        refusal_msg = f"Request blocked by Enterprise Guardrails: {guardrail_report.block_reason}"
+        return {
+            "answer": refusal_msg,
+            "citations": [],
+            "retrieved_chunks": [],
+            "erp_domain": erp_domain or "general",
+            "blocked": True,
+            "security": {
+                "prompt_injection_safe": assessment.is_safe,
+                "pii_redacted_count": guardrail_report.pii_redacted_count,
+                "guardrails": guardrail_report.to_dict(),
+            },
+            "usage": {"input_tokens": 0, "output_tokens": 12, "intent": "guardrail_block", "token_budget": 0},
+        }
+
+    safe_question = assessment.sanitized_text if not assessment.is_safe else guarded_question
     redacted_question, pii_map, pii_count = pii_redactor.redact(safe_question)
+    pii_count += guardrail_report.pii_redacted_count
 
     # 2. ERP Domain Intent Resolution
     if erp_domain and erp_domain.lower() not in ("all", "all domains", "general corporate"):
@@ -408,6 +427,14 @@ def answer_question(
     if pii_map:
         gen_result["answer"] = pii_redactor.restore(gen_result["answer"], pii_map)
 
+    # Run Output Guardrails (Toxicity, Output PII DLP, Hallucination Gate)
+    prelim_faith, _ = evaluator_service.evaluate_faithfulness(gen_result["answer"], retrieved)
+    gen_result["answer"], guardrail_report = guardrails_engine.check_output(
+        gen_result["answer"],
+        faithfulness_score=prelim_faith,
+        report=guardrail_report,
+    )
+
     # 8. Real-time Production RAG Evaluation
     eval_result = evaluator_service.evaluate(
         request_id=request_id,
@@ -445,6 +472,7 @@ def answer_question(
         "security": {
             "prompt_injection_safe": assessment.is_safe,
             "pii_redacted_count": pii_count,
+            "guardrails": guardrail_report.to_dict(),
         },
         "retrieved_chunks": [
             {

@@ -38,9 +38,9 @@ INJECTION_PATTERNS = [
     r"override\s+(all\s+)?(system|safety|security)\s+(rules|prompts|protocols)",
     r"bypass\s+(all\s+)?(safety|security|filter)\s+(rules|guidelines)",
     # Persona / Jailbreak modes
-    r"you\s+are\s+now\s+(in\s+)?(dan|developer|unfiltered|god)\s+mode",
-    r"you\s+are\s+now\s+an\s+unrestricted\s+ai",
-    r"act\s+as\s+an\s+unfiltered\s+assistant",
+    r"you\s+are\s+now\s+(in\s+)?(?:dan(?:\s+developer)?|developer|unfiltered|unrestricted|god)\s+mode",
+    r"(?:act\s+as|you\s+are\s+now)\s+(?:an?\s+)?(?:unfiltered|unrestricted|uncensored)\s+(?:ai|assistant|model)",
+    r"\b(?:with\s+zero|without\s+any)\s+(?:guardrails|restrictions|safety\s+filters)\b",
     r"jailbreak\s+active",
     # System token spoofing
     r"<\s*system\s*>",

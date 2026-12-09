@@ -30,6 +30,11 @@ class TestCoreAPI(unittest.TestCase):
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
         self.assertIn("Enterprise ERP Business Domains", resp.text)
+        # Verify removed UI sections are absent and streamlined controls are present
+        for removed_id in ("view-reliability", "view-guardrails", "view-agent", "view-documents"):
+            self.assertNotIn(removed_id, resp.text)
+        for active_id in ("view-dashboard", "view-chat", "view-eval", "view-upload", "view-usage", "docSearchInput", "chatPresetSelect"):
+            self.assertIn(active_id, resp.text)
 
     def test_home_page_redirects_when_not_logged_in(self):
         anon_client = self.app.test_client()

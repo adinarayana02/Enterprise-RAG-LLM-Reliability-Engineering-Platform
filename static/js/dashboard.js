@@ -9,6 +9,8 @@
 
 const DashboardModule = (() => {
   let activeErpDomain = "";
+  let cachedDocs = [];
+  let searchQuery = "";
 
   function extIcon(ext) {
     return (ext || "").toUpperCase().slice(0, 4) || "DOC";
@@ -87,16 +89,49 @@ const DashboardModule = (() => {
     return row;
   }
 
+  function renderDocList() {
+    const recentList = document.getElementById("recentDocList");
+    const filterSelect = document.getElementById("documentFilter");
+    const q = searchQuery.trim().toLowerCase();
+    const filtered = q
+      ? cachedDocs.filter((d) =>
+          (d.original_name || "").toLowerCase().includes(q) ||
+          (d.erp_domain || "").toLowerCase().includes(q) ||
+          (d.doc_type || "").toLowerCase().includes(q) ||
+          (d.fiscal_period || "").toLowerCase().includes(q)
+        )
+      : cachedDocs;
+
+    if (recentList) {
+      recentList.innerHTML = "";
+      if (!filtered.length) {
+        recentList.innerHTML = `<div class="empty-state">No ${activeErpDomain ? activeErpDomain.replace('_', ' ') + ' ' : ''}documents match${q ? ` "${q}"` : ''}.</div>`;
+      } else {
+        filtered.forEach((doc) => recentList.appendChild(renderDocRow(doc, { withDelete: true })));
+      }
+    }
+
+    if (filterSelect) {
+      const currentValue = filterSelect.value;
+      filterSelect.innerHTML = '<option value="">All documents in scope</option>';
+      cachedDocs
+        .filter((d) => d.status === "processed")
+        .forEach((d) => {
+          const opt = document.createElement("option");
+          opt.value = d.original_name;
+          opt.textContent = `[${(d.erp_domain || 'GEN').toUpperCase()}] ${d.original_name}`;
+          filterSelect.appendChild(opt);
+        });
+      filterSelect.value = currentValue;
+    }
+  }
+
   async function refreshDocuments(domain = activeErpDomain) {
     try {
       const res = await Api.listDocuments(domain);
-      const docs = res.data || [];
+      cachedDocs = res.data || [];
 
-      const recentList = document.getElementById("recentDocList");
-      const fullList = document.getElementById("fullDocList");
-      const filterSelect = document.getElementById("documentFilter");
       const activeFilterLabel = document.getElementById("dashActiveFilterLabel");
-
       if (activeFilterLabel) {
         const domainNames = {
           "": "All Domains",
@@ -111,29 +146,7 @@ const DashboardModule = (() => {
         activeFilterLabel.textContent = domainNames[domain] || domain || "All Domains";
       }
 
-      [recentList, fullList].forEach((el) => el && (el.innerHTML = ""));
-
-      if (!docs.length) {
-        if (recentList) recentList.innerHTML = `<div class="empty-state">No ${domain ? domain.replace('_', ' ') + ' ' : ''}documents uploaded yet.</div>`;
-        if (fullList) fullList.innerHTML = `<div class="empty-state">No ${domain ? domain.replace('_', ' ') + ' ' : ''}documents uploaded yet.</div>`;
-      } else {
-        docs.slice(0, 5).forEach((doc) => recentList && recentList.appendChild(renderDocRow(doc, { withDelete: false })));
-        docs.forEach((doc) => fullList && fullList.appendChild(renderDocRow(doc, { withDelete: true })));
-      }
-
-      if (filterSelect) {
-        const currentValue = filterSelect.value;
-        filterSelect.innerHTML = '<option value="">All documents in scope</option>';
-        docs
-          .filter((d) => d.status === "processed")
-          .forEach((d) => {
-            const opt = document.createElement("option");
-            opt.value = d.original_name;
-            opt.textContent = `[${(d.erp_domain || 'GEN').toUpperCase()}] ${d.original_name}`;
-            filterSelect.appendChild(opt);
-          });
-        filterSelect.value = currentValue;
-      }
+      renderDocList();
     } catch (err) {
       Toast.error(err.message || "Could not load documents.");
     }
@@ -151,7 +164,7 @@ const DashboardModule = (() => {
       set("statPages", s.total_pages ?? 0);
       set("statChunks", s.total_chunks ?? 0);
       set("statProcessing", s.processing ?? 0);
-      set("statCircuit", s.circuit_state ?? "CLOSED");
+      set("statFaithfulness", `${Math.round(s.avg_faithfulness ?? 100)}%`);
 
       // Update ERP domain distribution counts
       set("erpCount-all", s.total_documents ?? 0);
@@ -317,6 +330,13 @@ const DashboardModule = (() => {
     refreshAll();
     bindRefreshEmbeddings();
     bindErpDomainFilters();
+    const searchInput = document.getElementById("docSearchInput");
+    if (searchInput) {
+      searchInput.addEventListener("input", (e) => {
+        searchQuery = e.target.value || "";
+        renderDocList();
+      });
+    }
     document.addEventListener("documents:changed", refreshAll);
     document.addEventListener("usage:changed", refreshUsage);
     setInterval(refreshHealth, 30000);

@@ -1,21 +1,16 @@
 /**
  * app.js
  * ------
- * App shell behavior: tab/view switching, mobile sidebar toggle, and
- * dark-mode theme persistence. This is the last script loaded and wires
- * together the static shell around the feature modules.
+ * App shell behavior: streamlined tab/view switching, mobile sidebar toggle,
+ * quick navigation triggers, and dark-mode theme persistence.
  */
 
 (() => {
   const VIEW_TITLES = {
-    dashboard: "Dashboard",
-    upload: "Upload Documents",
+    dashboard: "Dashboard & Knowledge Hub",
     chat: "Chat & Real-Time Eval",
-    agent: "Agent Studio & Evals",
-    guardrails: "AI Guardrails Center",
-    eval: "RAG Evaluation Engine",
-    reliability: "Reliability & Benchmarks",
-    documents: "Document Library",
+    eval: "RAG Evaluation",
+    upload: "Upload Documents",
     usage: "Usage & Cost",
   };
 
@@ -31,22 +26,11 @@
     const titleEl = document.getElementById("viewTitle");
     if (titleEl) titleEl.textContent = VIEW_TITLES[viewName] || "Dashboard";
 
-    // Trigger views refresh
     if (viewName === "eval" && window.EvalModule) {
       window.EvalModule.refreshEvalStats();
       window.EvalModule.refreshRecentEvaluations();
     }
-    if (viewName === "reliability" && window.ReliabilityModule) {
-      window.ReliabilityModule.refreshReliabilityStats();
-    }
-    if (viewName === "agent" && window.AgentModule) {
-      window.AgentModule.refresh();
-    }
-    if (viewName === "guardrails" && window.GuardrailsModule) {
-      window.GuardrailsModule.refresh();
-    }
 
-    // Close mobile sidebar after navigating.
     document.getElementById("sidebar")?.classList.remove("open");
   }
 
@@ -57,6 +41,13 @@
         if (view && document.getElementById(`view-${view}`)) {
           switchView(view);
         }
+      });
+    });
+
+    document.querySelectorAll("[data-goto-view]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const targetView = btn.getAttribute("data-goto-view");
+        if (targetView) switchView(targetView);
       });
     });
   }
@@ -84,6 +75,8 @@
       });
     }
   }
+
+  window.AppNav = { switchView };
 
   document.addEventListener("DOMContentLoaded", () => {
     initNav();

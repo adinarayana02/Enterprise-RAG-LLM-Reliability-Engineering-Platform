@@ -44,10 +44,15 @@ const EvalModule = (() => {
       // Update active preset UI
       updateActivePresetUI(active_retrieval_config ? active_retrieval_config.name.toLowerCase() : "balanced");
 
-      // Update chat view preset label
+      // Update chat view preset label & selector
+      const presetKey = active_retrieval_config ? active_retrieval_config.name.toLowerCase() : "balanced";
       const chatPresetLabel = document.getElementById("chatActivePreset");
       if (chatPresetLabel && active_retrieval_config) {
         chatPresetLabel.textContent = `${active_retrieval_config.name} (${active_retrieval_config.description})`;
+      }
+      const chatPresetSelect = document.getElementById("chatPresetSelect");
+      if (chatPresetSelect && chatPresetSelect.value !== presetKey) {
+        chatPresetSelect.value = presetKey;
       }
 
     } catch (err) {
@@ -152,6 +157,18 @@ const EvalModule = (() => {
         });
       }
     });
+    const chatPresetSelect = document.getElementById("chatPresetSelect");
+    if (chatPresetSelect) {
+      chatPresetSelect.addEventListener("change", async (e) => {
+        try {
+          const res = await Api.setRetrievalConfig(e.target.value);
+          Toast.success(`Retrieval preset switched to ${res.data.name}`);
+          refreshEvalStats();
+        } catch (err) {
+          Toast.error(err.message || "Could not switch preset.");
+        }
+      });
+    }
   }
 
   function init() {

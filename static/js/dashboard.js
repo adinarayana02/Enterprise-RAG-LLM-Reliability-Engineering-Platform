@@ -204,7 +204,7 @@ const DashboardModule = (() => {
         pill.textContent = "⚠️ Needs API key";
         pill.className = "pill pill-warning";
       } else {
-        pill.textContent = "● Online";
+        pill.textContent = `● Online · ${res.data.provider || 'Live LLM'}`;
         pill.className = "pill pill-success";
       }
     } catch (err) {

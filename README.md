@@ -317,10 +317,12 @@ pip install -r requirements-local.txt
 
 ### 4. Configure Environment Variables
 
-Create a `.env` file in the project root and add your Google Gemini API key.
+Create a `.env` file in the project root and add your OpenRouter (recommended) or Google Gemini API key:
 
 ```env
-GOOGLE_API_KEY=your_actual_gemini_api_key
+OPENROUTER_API_KEY=your_openrouter_api_key
+OPENROUTER_MODEL=openrouter/auto
+OPENROUTER_FALLBACK_MODELS=google/gemini-4-hydrogen,nvidia/nemotron-3.5-lightning:free,google/gemini-4-carbon,google/gemma-4-31b-it:free
 SECRET_KEY=your_random_secret_key
 ```
 
@@ -359,7 +361,8 @@ The repository is pre-configured for **Vercel Serverless Deployment** (`framewor
 **Deploy steps:**
 1. Import `adinarayana02/Enterprise-RAG-LLM-Reliability-Engineering-Platform` in the [Vercel Dashboard](https://vercel.com/new) (or run `npx vercel --prod`).
 2. Add Environment Variables in Vercel Project Settings:
-   - `GOOGLE_API_KEY`: Your Gemini API key
+   - `OPENROUTER_API_KEY`: Your OpenRouter API key (`sk-or-v1-...`) for real-time routing & automatic multi-model fallback
+   - `GOOGLE_API_KEY` *(optional)*: Secondary Gemini API key
    - `SECRET_KEY`: Random session secret string
    - `DATABASE_URL` *(optional)*: External PostgreSQL connection URI for persistent storage across serverless cold starts
 3. Click **Deploy** — Vercel builds `app.py` natively with FastAPI and routes all paths & `/static` assets automatically.

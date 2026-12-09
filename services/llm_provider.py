@@ -14,7 +14,7 @@ and generating suggested questions with structured latency and token accounting.
 
 import time
 import re
-from typing import Dict, Any, List, Optional
+from typing import Dict, Any, List, Optional, Tuple
 from abc import ABC, abstractmethod
 
 from config import Config
@@ -77,17 +77,24 @@ def _extract_content_text(content: Any) -> str:
     return str(content) if content is not None else ""
 
 
-def _is_google_api_reachable() -> bool:
-    """Quick 0.3-second socket check to verify Google API reachability before incurring retry backoffs."""
+def _is_host_reachable(host: str, port: int = 443) -> bool:
+    """Quick 0.5-second socket check to verify upstream endpoint reachability."""
     import socket
     try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        s.settimeout(0.3)
-        s.connect(("generativelanguage.googleapis.com", 443))
-        s.close()
-        return True
+        with socket.create_connection((host, port), timeout=0.5):
+            return True
     except Exception:
         return False
+
+
+def _is_google_api_reachable() -> bool:
+    """Quick socket check to verify Google Gemini API reachability."""
+    return _is_host_reachable("generativelanguage.googleapis.com", 443)
+
+
+def _is_openrouter_reachable() -> bool:
+    """Quick socket check to verify OpenRouter API reachability."""
+    return _is_host_reachable("openrouter.ai", 443)
 
 
 class BaseLLMProvider(ABC):
@@ -469,6 +476,193 @@ class HuggingFaceProvider(BaseLLMProvider):
         return standin_provider.suggest_questions(document_text, n=n)
 
 
+class OpenRouterProvider(BaseLLMProvider):
+    """
+    Unified OpenRouter LLM Provider with real-time multi-model fallback chain
+    and cross-provider resilience (OpenRouter primary -> fallback models -> Gemini -> Stand-in).
+    """
+
+    def __init__(
+        self,
+        api_key: str,
+        model_name: str = "openrouter/auto",
+        fallback_models: Optional[List[str]] = None,
+        base_url: str = "https://openrouter.ai/api/v1",
+    ) -> None:
+        self.api_key = api_key
+        self.model_name = model_name
+        self.fallback_models = fallback_models or list(Config.OPENROUTER_FALLBACK_MODELS)
+        self.base_url = base_url.rstrip("/")
+        self._last_model_used = model_name
+
+    @property
+    def provider_name(self) -> str:
+        return f"OpenRouter ({self._last_model_used})"
+
+    def _chat_completion(
+        self,
+        messages: List[Dict[str, str]],
+        max_tokens: int = 320,
+        temperature: float = 0.2,
+    ) -> Tuple[str, str, int, int]:
+        """Try primary model then fallback models sequentially via OpenRouter REST API."""
+        import httpx
+
+        model_chain = [self.model_name] + [m for m in self.fallback_models if m != self.model_name]
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json",
+            "HTTP-Referer": "https://enterprise-rag-llm-reliability-engi.vercel.app",
+            "X-Title": "The Relay Enterprise ERP RAG",
+        }
+        effective_max_tokens = max(int(max_tokens or 320), 600)
+
+        last_err = None
+        with httpx.Client(timeout=20.0) as client:
+            for candidate_model in model_chain:
+                body = {
+                    "model": candidate_model,
+                    "messages": messages,
+                    "temperature": temperature,
+                    "max_tokens": effective_max_tokens,
+                    "reasoning": {"effort": "low"},
+                }
+                try:
+                    resp = client.post(
+                        f"{self.base_url}/chat/completions",
+                        headers=headers,
+                        json=body,
+                    )
+                    if resp.status_code == 400 and "reasoning" in body:
+                        body_no_reasoning = {k: v for k, v in body.items() if k != "reasoning"}
+                        resp = client.post(
+                            f"{self.base_url}/chat/completions",
+                            headers=headers,
+                            json=body_no_reasoning,
+                        )
+                    if resp.status_code == 200:
+                        payload = resp.json()
+                        choices = payload.get("choices", [])
+                        if choices:
+                            content = choices[0].get("message", {}).get("content", "")
+                            text = _extract_content_text(content).strip()
+                            if text:
+                                resolved_model = payload.get("model") or candidate_model
+                                self._last_model_used = resolved_model
+                                usage = payload.get("usage", {})
+                                in_tok = int(usage.get("prompt_tokens") or 0)
+                                out_tok = int(usage.get("completion_tokens") or 0)
+                                return text, resolved_model, in_tok, out_tok
+                    last_err = f"HTTP {resp.status_code}: {resp.text[:160]}"
+                    logger.warning("OpenRouter model '%s' failed (%s); trying next fallback.", candidate_model, last_err)
+                except Exception as exc:
+                    last_err = str(exc)
+                    logger.warning("OpenRouter model '%s' request exception (%s); trying next fallback.", candidate_model, exc)
+
+        raise RuntimeError(f"All OpenRouter models exhausted: {last_err}")
+
+    def generate_answer(
+        self,
+        question: str,
+        history: str,
+        context: str,
+        citation_list: str,
+        max_tokens: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        if not self.api_key or not _is_openrouter_reachable():
+            return self._fallback_chain(question, history, context, citation_list, max_tokens)
+
+        user_prompt = USER_TEMPLATE.format(
+            history=history or "None",
+            context=context,
+            citation_list=citation_list,
+            question=question,
+        )
+        est_in = count_tokens(SYSTEM_PROMPT + user_prompt)
+        t_start = time.perf_counter()
+
+        try:
+            answer, used_model, in_tok, out_tok = self._chat_completion(
+                messages=[
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": user_prompt},
+                ],
+                max_tokens=max_tokens or 320,
+            )
+            elapsed_ms = (time.perf_counter() - t_start) * 1000.0
+            in_tokens = in_tok or est_in
+            out_tokens = out_tok or count_tokens(answer)
+            usage_tracker.record(in_tokens, out_tokens)
+            return {
+                "answer": answer,
+                "input_tokens": in_tokens,
+                "output_tokens": out_tokens,
+                "provider": f"OpenRouter ({used_model})",
+                "first_token_ms": round(elapsed_ms * 0.35, 2),
+                "total_ms": round(elapsed_ms, 2),
+            }
+        except Exception as exc:
+            logger.warning("OpenRouter chain failed (%s). Engaging cross-provider fallback.", exc)
+            return self._fallback_chain(question, history, context, citation_list, max_tokens)
+
+    def _fallback_chain(
+        self,
+        question: str,
+        history: str,
+        context: str,
+        citation_list: str,
+        max_tokens: Optional[int] = None,
+    ) -> Dict[str, Any]:
+        if Config.GOOGLE_API_KEY and _is_google_api_reachable():
+            try:
+                gemini = _providers.get("gemini") or GeminiProvider(
+                    api_key=Config.GOOGLE_API_KEY,
+                    model_name=Config.GEMINI_MODEL,
+                )
+                return gemini.generate_answer(question, history, context, citation_list, max_tokens)
+            except Exception as exc:
+                logger.warning("Cross-provider Gemini fallback failed (%s).", exc)
+        return standin_provider.generate(
+            question=question,
+            history=history,
+            context=context,
+            citation_list=citation_list,
+            max_tokens=max_tokens,
+        )
+
+    def generate_summary(self, document_text: str) -> str:
+        if self.api_key and _is_openrouter_reachable():
+            try:
+                ans, _, _, _ = self._chat_completion(
+                    messages=[
+                        {"role": "system", "content": "Summarize the enterprise document in 3-5 concise bullet sentences."},
+                        {"role": "user", "content": document_text[:8000]},
+                    ],
+                    max_tokens=220,
+                )
+                return ans
+            except Exception as exc:
+                logger.warning("OpenRouter summary failed (%s); falling back.", exc)
+        return standin_provider.summarize(document_text)
+
+    def generate_suggested_questions(self, document_text: str, n: int = 3) -> List[str]:
+        if self.api_key and _is_openrouter_reachable():
+            try:
+                text, _, _, _ = self._chat_completion(
+                    messages=[
+                        {"role": "system", "content": f"Generate exactly {n} questions about the document. Return only a numbered list."},
+                        {"role": "user", "content": document_text[:6000]},
+                    ],
+                    max_tokens=160,
+                )
+                lines = [re.sub(r"^\d+[\.\)]\s*", "", l.strip()) for l in text.split("\n") if l.strip()]
+                if lines:
+                    return lines[:n]
+            except Exception as exc:
+                logger.warning("OpenRouter suggested questions failed (%s); falling back.", exc)
+        return standin_provider.suggest_questions(document_text, n=n)
+
+
 # Singleton instances
 _providers: Dict[str, BaseLLMProvider] = {}
 _active_provider_key: str = Config.LLM_PROVIDER
@@ -481,7 +675,14 @@ def get_active_provider() -> BaseLLMProvider:
     provider_type = _active_provider_key.lower()
 
     if provider_type not in _providers:
-        if provider_type == "gemini" and Config.GOOGLE_API_KEY:
+        if provider_type == "openrouter" and Config.OPENROUTER_API_KEY:
+            _providers["openrouter"] = OpenRouterProvider(
+                api_key=Config.OPENROUTER_API_KEY,
+                model_name=Config.OPENROUTER_MODEL,
+                fallback_models=Config.OPENROUTER_FALLBACK_MODELS,
+                base_url=Config.OPENROUTER_BASE_URL,
+            )
+        elif provider_type == "gemini" and Config.GOOGLE_API_KEY:
             _providers["gemini"] = GeminiProvider(
                 api_key=Config.GOOGLE_API_KEY,
                 model_name=Config.GEMINI_MODEL,
@@ -491,6 +692,14 @@ def get_active_provider() -> BaseLLMProvider:
                 api_key=Config.HF_API_KEY,
                 repo_id=Config.HF_MODEL,
             )
+        elif Config.OPENROUTER_API_KEY and provider_type != "standin":
+            _providers["openrouter"] = OpenRouterProvider(
+                api_key=Config.OPENROUTER_API_KEY,
+                model_name=Config.OPENROUTER_MODEL,
+                fallback_models=Config.OPENROUTER_FALLBACK_MODELS,
+                base_url=Config.OPENROUTER_BASE_URL,
+            )
+            return _providers["openrouter"]
         else:
             _providers["standin"] = StandInLLMProvider()
             if provider_type not in ("standin", ""):
@@ -503,7 +712,7 @@ def set_active_provider(provider_type: str) -> str:
     """Switch the active LLM provider at runtime (e.g. from UI controls)."""
     global _active_provider_key
     provider_type = provider_type.lower()
-    if provider_type in ("gemini", "standin", "huggingface"):
+    if provider_type in ("openrouter", "gemini", "standin", "huggingface"):
         _active_provider_key = provider_type
         logger.info("Active LLM provider switched to: %s", provider_type)
         return _active_provider_key

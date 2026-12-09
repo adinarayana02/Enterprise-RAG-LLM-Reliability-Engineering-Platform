@@ -48,16 +48,33 @@ class Config:
     MAX_CONTENT_LENGTH: int = int(os.getenv("MAX_CONTENT_LENGTH_MB", "25")) * 1024 * 1024
 
     # --- LLM Providers & Keys ---
+    OPENROUTER_API_KEY: str = os.getenv("OPENROUTER_API_KEY", "")
+    OPENROUTER_BASE_URL: str = os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1")
+    OPENROUTER_MODEL: str = os.getenv("OPENROUTER_MODEL", "openrouter/auto")
+    OPENROUTER_FALLBACK_MODELS: list = [
+        m.strip()
+        for m in os.getenv(
+            "OPENROUTER_FALLBACK_MODELS",
+            "google/gemini-4-hydrogen,nvidia/nemotron-3.5-lightning:free,google/gemini-4-carbon,google/gemma-4-31b-it:free,google/gemma-4-26b-a4b-it:free",
+        ).split(",")
+        if m.strip()
+    ]
+
     GOOGLE_API_KEY: str = os.getenv("GOOGLE_API_KEY", "")
     HF_API_KEY: str = os.getenv("HF_API_KEY", "")
     GEMINI_MODEL: str = os.getenv("GEMINI_MODEL", "gemini-3.1-flash-lite")
     HF_MODEL: str = os.getenv("HF_MODEL", "Qwen/Qwen2.5-Coder-32B-Instruct")
 
-    # LLM Provider selection: "gemini" | "standin" | "huggingface"
-    # Defaults to gemini if key is present, otherwise standin (so the app works out of the box!)
+    # LLM Provider selection: "openrouter" | "gemini" | "standin" | "huggingface"
     LLM_PROVIDER: str = os.getenv(
         "LLM_PROVIDER",
-        "gemini" if os.getenv("GOOGLE_API_KEY") else ("huggingface" if os.getenv("HF_API_KEY") else "standin")
+        "openrouter"
+        if os.getenv("OPENROUTER_API_KEY")
+        else (
+            "gemini"
+            if os.getenv("GOOGLE_API_KEY")
+            else ("huggingface" if os.getenv("HF_API_KEY") else "standin")
+        ),
     )
 
     # --- Stand-in Provider Simulation Tunables ---
@@ -146,18 +163,20 @@ class Config:
 def validate_config() -> list:
     """
     Validate critical configuration at startup.
-    Returns warnings list. If neither Gemini nor HF key is present,
-    we inform the user that Stand-in Provider is active for simulation & benchmarking.
+    Returns warnings list when no live LLM key is configured.
     """
     warnings = []
-    if not Config.GOOGLE_API_KEY and not Config.HF_API_KEY:
+    if not Config.OPENROUTER_API_KEY and not Config.GOOGLE_API_KEY and not Config.HF_API_KEY:
         warnings.append(
-            "Neither GOOGLE_API_KEY nor HF_API_KEY is configured in .env. "
-            "Stand-in Provider is active (simulating responses, latency, and quota handling for testing)."
+            "Neither OPENROUTER_API_KEY, GOOGLE_API_KEY, nor HF_API_KEY is configured. "
+            "Stand-in Provider is active (simulating responses, latency, and quota handling)."
+        )
+    elif Config.LLM_PROVIDER == "openrouter" and not Config.OPENROUTER_API_KEY:
+        warnings.append(
+            "OPENROUTER_API_KEY is not set. Add OPENROUTER_API_KEY to .env or Vercel Environment Variables."
         )
     elif Config.LLM_PROVIDER == "gemini" and not Config.GOOGLE_API_KEY:
         warnings.append(
-            "GOOGLE_API_KEY is not set. Add your Gemini API key to the .env file "
-            "or switch to Stand-in Provider in Reliability settings."
+            "GOOGLE_API_KEY is not set. Add your Gemini API key to .env or switch to OpenRouter / Stand-in Provider."
         )
     return warnings

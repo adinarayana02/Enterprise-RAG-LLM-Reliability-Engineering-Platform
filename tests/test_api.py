@@ -104,6 +104,36 @@ class TestCoreAPI(unittest.TestCase):
         resp = self.client.post("/api/chat/ask", json={"question": ""})
         self.assertEqual(resp.status_code, 400)
 
+    def test_openrouter_provider_fallback_chain(self):
+        from unittest.mock import patch, MagicMock
+        from services.llm_provider import OpenRouterProvider
+
+        prov = OpenRouterProvider(
+            api_key="sk-or-test-key",
+            model_name="broken/primary-model",
+            fallback_models=["nvidia/nemotron-3.5-lightning:free"],
+        )
+
+        fail_resp = MagicMock(status_code=429, text="rate limited")
+        ok_resp = MagicMock(
+            status_code=200,
+            json=lambda: {
+                "model": "nvidia/nemotron-3.5-lightning:free",
+                "choices": [{"message": {"content": "Verified financial answer [1]."}}],
+                "usage": {"prompt_tokens": 20, "completion_tokens": 8},
+            },
+        )
+        mock_client = MagicMock()
+        mock_client.__enter__.return_value = mock_client
+        mock_client.post.side_effect = [fail_resp, ok_resp]
+
+        with patch("services.llm_provider._is_openrouter_reachable", return_value=True), patch(
+            "httpx.Client", return_value=mock_client
+        ):
+            res = prov.generate_answer("What is EBITDA?", "", "EBITDA is $5M.", "[1]")
+            self.assertEqual(res["answer"], "Verified financial answer [1].")
+            self.assertIn("nvidia/nemotron-3.5-lightning:free", res["provider"])
+
 
 if __name__ == "__main__":
     unittest.main()
